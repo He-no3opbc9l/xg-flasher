@@ -58,6 +58,7 @@ async function run(name, opts, data, uiOpts) {
 }
 await run('power-on after start, NAKs + stray bytes', { menuAfter: 1500 }, raw.xgf);
 await run('menu already on screen', { menuAfter: 0, nakEvery: 0 }, raw.xgf);
+await run('only "Exit in N(s)" countdown', { menuAfter: 500, nakEvery: 0, countdown: true }, raw.xgf);
 await run('menu 100 ms after start', { menuAfter: 100, nakEvery: 0 }, raw.xgf);
 let n = 0;
 try {

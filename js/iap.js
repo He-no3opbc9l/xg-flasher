@@ -147,7 +147,8 @@ export async function flash(link, xgf, ui, waitMs = 300000) {
     }
     const low = buf.toLowerCase();
     // Checked on every pass, not only on new data: the menu may show up < 1 s after the last '1'
-    if (low.includes('update fw') && performance.now() - sentAt > 1000 && !low.includes('erasing')) {
+    // The menu may already have scrolled away: the bootloader then only prints "Exit in N(s)" every second
+    if ((low.includes('update fw') || low.includes('exit in')) && performance.now() - sentAt > 1000 && !low.includes('erasing')) {
       await sleep(300);                 // menu just appeared (power-on with the volume knob held)
       await link.write([0x31]);
       sentAt = performance.now();

@@ -1,14 +1,22 @@
 // Simulated XG bootloader behind a Web Serial-like port: menu after `menuAfter` ms (radio
 // switched on with the volume knob held), '1' -> "Erasing..." -> "Wait FW file" + 'C' ->
 // XMODEM-1K receiver (NAKs every `nakEvery`-th packet, stray 'C' before some ACKs) -> "Complete!".
-export function fakeBootloader({ menuAfter = 400, nakEvery = 7, garbage = true, eraseMs = 500 } = {}) {
+export function fakeBootloader({ menuAfter = 400, nakEvery = 7, garbage = true, eraseMs = 500, countdown = false } = {}) {
   let ctrl, state = 'off', rx = [], expect = 1, sent = 0, cTimer;
   const got = [];
   const enc = s => new TextEncoder().encode(s);
   const emit = b => ctrl.enqueue(typeof b === 'string' ? enc(b) : Uint8Array.from(b));
   const readable = new ReadableStream({ start(c) { ctrl = c; } });
-  setTimeout(() => { state = 'menu'; emit('\r\nXG Bootloader(v2.0)\r\n1. Update FW\r\n2. Run App\r\n'); }, menuAfter);
+  // countdown: menu text already gone, only "Exit in N(s)" every 300 ms; '1' typed before it starts is lost
+  let left = 14, cd;
+  setTimeout(() => {
+    state = 'menu';
+    if (!countdown) { emit('\r\nXG Bootloader(v2.0)\r\n1. Update FW\r\n2. Run App\r\n'); return; }
+    rx = [];
+    cd = setInterval(() => { if (state === 'menu') emit(`Exit in ${left--}(s)\r\n`); else clearInterval(cd); }, 300);
+  }, menuAfter);
   function onBytes(bytes) {
+    if (state === 'off') return;
     for (const b of bytes) rx.push(b);
     for (;;) {
       if (state === 'menu') {

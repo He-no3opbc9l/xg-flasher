@@ -21,11 +21,13 @@
 <main>
   <section class="card">
     <h2 data-i18n="fwTitle"></h2>
-    <div class="tabs" id="targets" role="radiogroup" aria-labelledby="targetlabel">
-      <span id="targetlabel" class="muted" data-i18n="target"></span>
-      <label><input type="radio" name="target" value="g106" checked> <span data-i18n="target_g106"></span></label>
-      <label><input type="radio" name="target" value="g90main"> <span data-i18n="target_g90main"></span></label>
-      <label><input type="radio" name="target" value="g90disp"> <span data-i18n="target_g90disp"></span></label>
+    <div class="row" id="targetrow">
+      <label for="target" class="muted" data-i18n="target"></label>
+      <select id="target">
+        <option value="g106" data-i18n="target_g106"></option>
+        <option value="g90main" data-i18n="target_g90main"></option>
+        <option value="g90disp" data-i18n="target_g90disp"></option>
+      </select>
     </div>
     <div class="tabs" id="srctabs">
       <label><input type="radio" name="src" value="rel" checked> <span data-i18n="srcReleases"></span></label>

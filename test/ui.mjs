@@ -60,8 +60,8 @@ const fails = [];
 const expect = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails.push(m); };
 const view = () => page.evaluate(() => ({
   target: document.body.dataset.target, stored: localStorage.getItem('g106flash.target'),
-  tabs: !document.getElementById('srctabs').hidden, release: !document.getElementById('src-rel').hidden,
-  file: !document.getElementById('src-file').hidden, warn: !!document.getElementById('g90warn').offsetParent,
+  tabs: !!document.getElementById('srctabs').offsetParent, release: !!document.getElementById('src-rel').offsetParent,
+  file: !!document.getElementById('src-file').offsetParent, warn: !!document.getElementById('g90warn').offsetParent,
   howto: document.getElementById('howto').textContent, analysis: document.getElementById('analysis').textContent,
   cls: document.getElementById('analysis').className, flashDisabled: document.getElementById('flash').disabled,
   status: document.getElementById('status').textContent, boot: document.getElementById('boot').textContent,
@@ -70,9 +70,10 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 const done = () => page.waitForFunction(() => /Done|Error|Готово|Ошибка/.test(document.getElementById('status').textContent), { timeout: 60000 });
 await page.click('button[data-lang=en]');
 
-await page.click('input[value=g90main]');
+await page.select('#target', 'g90main');
 let v = await view();
 expect(v.target === 'g90main' && v.stored === 'g90main', 'body selected and remembered');
+expect(await page.$eval('#target', s => s.options.length === 3 && s.selectedOptions[0].textContent === 'G90 body (MainUnit)'), 'target is a drop-down with 3 entries');
 expect(!v.tabs && !v.release && v.file, 'no release list for the G90: the file picker directly');
 expect(v.warn && /clears the channel memories/.test(await page.$eval('#g90warn', e => e.textContent)), 'G90 warning block shown');
 expect(/just switch the radio on/.test(v.howto) && !/volume/.test(v.howto), 'body how-to: no buttons');
@@ -82,11 +83,11 @@ expect(v.flashDisabled && /other unit/.test(v.analysis) && v.cls === 'bad', 'hea
 await (await page.$('#file')).uploadFile(mainBin); await pause(600);
 v = await view();
 expect(!v.flashDisabled && /V1\.81/.test(v.analysis), 'body image accepted: ' + v.analysis);
-await page.click('input[value=g90disp]'); await pause(400);
+await page.select('#target', 'g90disp'); await pause(400);
 v = await view();
 expect(v.flashDisabled && /not for/.test(v.analysis), 'switching to the head re-checks the loaded body image: ' + v.analysis);
 expect(/volume button/.test(v.howto), 'head how-to: volume button');
-await page.click('input[value=g90main]'); await pause(400);
+await page.select('#target', 'g90main'); await pause(400);
 expect(!(await view()).flashDisabled, 'back on the body the image is fine again');
 await page.evaluate(() => { const c = document.getElementById('close'); if (!c.disabled) c.click(); });   // new fake unit on the port
 await page.click('#flash');
@@ -95,7 +96,7 @@ v = await view();
 expect(/^Done/.test(v.status) && /Hit a key[\s\S]*Complete!/.test(v.boot) && /Reboot in/.test(v.boot), 'body flashed: ' + v.status);
 
 await page.click('#close');
-await page.click('input[value=g90disp]');
+await page.select('#target', 'g90disp');
 await (await page.$('#file')).uploadFile(dispBin); await pause(600);
 expect(!(await view()).flashDisabled, 'head image accepted for the head');
 await page.click('#flash');
@@ -105,7 +106,7 @@ expect(/^Done/.test(v.status) && /Complete!/.test(v.boot) && !/Reboot in/.test(v
 
 await page.reload();
 expect((await view()).target === 'g90disp', 'target remembered after a reload');
-await page.click('input[value=g106]');
+await page.select('#target', 'g106');
 v = await view();
 expect(v.tabs && /volume knob/.test(v.howto) && !v.warn, 'G106 view back');
 if (fails.length) process.exitCode = 1;

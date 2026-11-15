@@ -52,9 +52,9 @@ function render() {
   $('close').disabled = busy || !link;
   $('flash').disabled = busy || !fw() || !serial;
   $('cancel').hidden = !busy;
-  for (const el of document.querySelectorAll('input[name=src], input[name=target], #release, #file')) el.disabled = busy;
+  for (const el of document.querySelectorAll('input[name=src], #target, #release, #file')) el.disabled = busy;
   document.body.dataset.target = target;
-  for (const r of document.querySelectorAll('input[name=target]')) r.checked = r.value === target;
+  $('target').value = target;
   $('srctabs').hidden = target !== 'g106';
   $('howto').innerHTML = t('howto_' + target);
   $('src-rel').hidden = curSrc() !== 'rel';
@@ -305,7 +305,7 @@ if (!('serial' in navigator)) {
 }
 
 for (const r of document.querySelectorAll('input[name=src]')) r.onchange = () => setSource(r.value);
-for (const r of document.querySelectorAll('input[name=target]')) r.onchange = () => setTarget(r.value);
+$('target').onchange = e => setTarget(e.target.value);
 $('release').onchange = pickRelease;
 $('file').onchange = e => loadFile(e.target.files[0]);
 const drop = $('drop');

@@ -18,72 +18,93 @@
 
 <div id="noserial" class="banner bad" hidden></div>
 
-<main>
-  <section class="card">
-    <h2 data-i18n="fwTitle"></h2>
-    <div class="row" id="targetrow">
-      <label for="target" class="muted" data-i18n="target"></label>
-      <select id="target">
-        <option value="g106" data-i18n="target_g106"></option>
-        <option value="g90main" data-i18n="target_g90main"></option>
-        <option value="g90disp" data-i18n="target_g90disp"></option>
-      </select>
-    </div>
-    <div class="tabs" id="srctabs">
-      <label><input type="radio" name="src" value="rel" checked> <span data-i18n="srcReleases"></span></label>
-      <label><input type="radio" name="src" value="file"> <span data-i18n="srcFile"></span></label>
-    </div>
-    <div id="src-rel">
-      <p id="relstate" class="muted" data-i18n="loadingReleases"></p>
-      <div class="row" id="relrow" hidden>
-        <select id="release"></select>
-        <a id="relnotes" target="_blank" rel="noopener"></a>
+<main class="wizard">
+  <ol id="steps" class="steps">
+    <li data-step="1"><span data-i18n="step1"></span><small id="crumb1"></small></li>
+    <li data-step="2"><span data-i18n="step2"></span><small id="crumb2"></small></li>
+    <li data-step="3"><span data-i18n="step3"></span><small id="crumb3"></small></li>
+    <li data-step="4"><span data-i18n="step4"></span></li>
+  </ol>
+
+  <section class="card" id="wizard">
+    <!-- 1. what is flashed -->
+    <div class="step" id="step1">
+      <h2 data-i18n="q1"></h2>
+      <div class="choices">
+        <button class="choice" data-target="g106"><b data-i18n="target_g106"></b><span data-i18n="desc_g106"></span></button>
+        <button class="choice" data-target="g90main"><b data-i18n="target_g90main"></b><span data-i18n="desc_g90main"></span></button>
+        <button class="choice" data-target="g90disp"><b data-i18n="target_g90disp"></b><span data-i18n="desc_g90disp"></span></button>
       </div>
     </div>
-    <div id="src-file" hidden>
-      <label id="drop" class="drop">
-        <input id="file" type="file" accept=".xgf,.zip,.bin,application/octet-stream,application/zip">
-        <span id="fileinfo" data-i18n="drop"></span>
-      </label>
-    </div>
-    <div id="analysis" hidden></div>
-  </section>
 
-  <section class="card">
-    <h2 data-i18n="port"></h2>
-    <div class="row">
-      <button id="choose" class="primary" data-i18n="choosePort"></button>
-      <button id="close" data-i18n="closePort" disabled></button>
+    <!-- 2. which firmware -->
+    <div class="step" id="step2" hidden>
+      <h2 data-i18n="q2"></h2>
+      <div class="seg" id="srctabs">
+        <label><input type="radio" name="src" value="rel" checked><b data-i18n="srcReleases"></b><span data-i18n="srcReleasesDesc"></span></label>
+        <label><input type="radio" name="src" value="file"><b data-i18n="srcFile"></b><span data-i18n="srcFileDesc"></span></label>
+      </div>
+      <p class="muted small only-g90" data-i18n="g90file"></p>
+      <div id="src-rel">
+        <p id="relstate" class="muted" data-i18n="loadingReleases"></p>
+        <div class="row" id="relrow" hidden>
+          <select id="release"></select>
+          <a id="relnotes" target="_blank" rel="noopener"></a>
+        </div>
+      </div>
+      <div id="src-file" hidden>
+        <label id="drop" class="drop">
+          <input id="file" type="file" accept=".xgf,.zip,.bin,application/octet-stream,application/zip">
+          <span id="fileinfo" data-i18n="drop"></span>
+        </label>
+      </div>
+      <div id="analysis" hidden></div>
     </div>
-    <p id="portinfo" class="muted" data-i18n="noPort"></p>
 
-    <h2 class="gap" data-i18n="flashTitle"></h2>
-    <div id="howto"></div>
-    <div id="g90warn" class="banner warnbox only-g90" data-i18n-html="g90warn"></div>
-    <div class="row">
-      <button id="flash" class="primary big" data-i18n="flash" disabled></button>
-      <button id="cancel" data-i18n="cancel" hidden></button>
+    <!-- 3. port -->
+    <div class="step" id="step3" hidden>
+      <h2 data-i18n="q3"></h2>
+      <p class="muted small" data-i18n="portHint"></p>
+      <div class="row">
+        <button id="choose" class="primary" data-i18n="choosePort"></button>
+        <button id="close" data-i18n="closePort" disabled></button>
+      </div>
+      <p id="portinfo" class="muted" data-i18n="noPort"></p>
     </div>
-  </section>
 
-  <section class="card wide">
+    <!-- 4. flash -->
+    <div class="step" id="step4" hidden>
+      <h2 data-i18n="q4"></h2>
+      <div id="howto"></div>
+      <div id="g90warn" class="banner warnbox only-g90" data-i18n-html="g90warn"></div>
+      <div class="row">
+        <button id="flash" class="primary big" data-i18n="flash" disabled></button>
+        <button id="cancel" data-i18n="cancel" hidden></button>
+        <button id="again" data-i18n="again" hidden></button>
+      </div>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <details open>
+        <summary data-i18n="bootOut"></summary>
+        <pre id="boot"></pre>
+      </details>
+    </div>
+
     <div id="status"></div>
-    <progress id="progress" max="1" value="0" hidden></progress>
-    <details open>
-      <summary data-i18n="bootOut"></summary>
-      <pre id="boot"></pre>
-    </details>
-    <details>
-      <summary data-i18n="log"></summary>
-      <pre id="log"></pre>
-    </details>
+    <div class="nav">
+      <button id="back" data-i18n="back"></button>
+      <button id="next" class="primary" data-i18n="next"></button>
+    </div>
   </section>
 
-  <section class="card wide">
-    <h2 data-i18n="notesTitle"></h2>
+  <details class="card fold">
+    <summary data-i18n="notesTitle"></summary>
     <div data-i18n-html="notes"></div>
-    <p class="muted small"><a href="https://github.com/He-no3opbc9l/xg-flasher">xg-flasher</a> · <a href="https://github.com/He-no3opbc9l/g106-open">g106-open</a></p>
-  </section>
+  </details>
+  <details class="card fold">
+    <summary data-i18n="log"></summary>
+    <pre id="log"></pre>
+  </details>
+  <p class="muted small center"><a href="https://github.com/He-no3opbc9l/xg-flasher">xg-flasher</a> · <a href="https://github.com/He-no3opbc9l/g106-open">g106-open</a></p>
 </main>
 
 <script type="module" src="js/app.js"></script>

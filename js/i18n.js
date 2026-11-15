@@ -4,8 +4,24 @@ const STR = {
     subtitle: 'Xiegu G106 / G90: прошивка через загрузчик по USB-UART',
     noSerial: 'Нет Web Serial. Нужен Chrome, Edge или Opera на компьютере.',
     insecure: 'Web Serial работает только на https:// или http://localhost.',
-    fwTitle: '1. Прошивка',
-    target: 'Что прошиваем',
+    step1: 'Устройство',
+    step2: 'Прошивка',
+    step3: 'Порт',
+    step4: 'Прошить',
+    q1: 'Что прошиваем?',
+    q2: 'Какую прошивку ставим?',
+    q3: 'Выберите порт USB-UART',
+    q4: 'Прошивка',
+    desc_g106: 'Включение с зажатой ручкой громкости',
+    desc_g90main: 'Основной блок. Кнопки не нужны',
+    desc_g90disp: 'Передняя панель. Включение с зажатой кнопкой громкости',
+    srcReleasesDesc: 'Открытая прошивка из релизов',
+    srcFileDesc: '.xgf, .zip или .bin, в том числе заводская',
+    g90file: 'Заводские прошивки Xiegu здесь не раздаются: выберите скачанный файл .xgf, .zip или .bin.',
+    portHint: 'Адаптер подключён к компьютеру и к блоку. Порт откроется на 115200 8N1.',
+    back: '← Назад',
+    next: 'Далее →',
+    again: 'Прошить ещё',
     target_g106: 'G106',
     target_g90main: 'G90 тело (MainUnit)',
     target_g90disp: 'G90 голова (DispUnit)',
@@ -21,26 +37,23 @@ const STR = {
     groupNightly: 'Ночные сборки',
     nightlyNote: 'Ночная сборка — может быть нестабильной.',
     drop: 'Файл .xgf, .zip или .bin',
-    port: '2. Порт',
     choosePort: 'Выбрать порт USB-UART',
     closePort: 'Закрыть порт',
     noPort: 'Порт не выбран.',
     portInfo: 'Порт открыт: {dev}, 115200 8N1',
-    flashTitle: '3. Прошить',
     flash: 'Прошить',
     cancel: 'Отмена',
     howto_g106: `<ol>
-<li>Выберите прошивку и порт.</li>
 <li>Нажмите <b>Прошить</b> и включите трансивер, удерживая ручку громкости.</li>
 <li>После <code>Complete!</code> выключите и включите трансивер.</li>
 </ol>`,
     howto_g90main: `<ol>
-<li>Выберите файл прошивки тела и порт. Трансивер выключен.</li>
+<li>Трансивер выключен, кабель — на теле.</li>
 <li>Нажмите <b>Прошить</b> и затем просто включите трансивер: кнопки не нужны, программа сама прерывает загрузку (можно включить и через минуту).</li>
 <li>После <code>Complete!</code> (загрузчик напишет <code>Reboot in…</code>) выключите и включите трансивер.</li>
 </ol>`,
     howto_g90disp: `<ol>
-<li>Выберите файл прошивки головы и порт (кабель — на голове).</li>
+<li>Трансивер выключен, кабель — на голове.</li>
 <li>Нажмите <b>Прошить</b> и включите трансивер, удерживая кнопку громкости.</li>
 <li>После <code>Complete!</code> голова сразу запускает новую прошивку. Выключите и включите трансивер.</li>
 </ol>`,
@@ -106,8 +119,24 @@ const STR = {
     subtitle: 'Xiegu G106 / G90: flashing via the bootloader over USB-UART',
     noSerial: 'No Web Serial. Use Chrome, Edge or Opera on a computer.',
     insecure: 'Web Serial only works on https:// or http://localhost.',
-    fwTitle: '1. Firmware',
-    target: 'Target',
+    step1: 'Device',
+    step2: 'Firmware',
+    step3: 'Port',
+    step4: 'Flash',
+    q1: 'What are you flashing?',
+    q2: 'Which firmware?',
+    q3: 'Select the USB-UART port',
+    q4: 'Flash',
+    desc_g106: 'Power on holding the volume knob',
+    desc_g90main: 'Main unit. No buttons needed',
+    desc_g90disp: 'Front panel. Power on holding the volume button',
+    srcReleasesDesc: 'Open firmware from the releases',
+    srcFileDesc: '.xgf, .zip or .bin, stock included',
+    g90file: 'Xiegu stock firmware is not hosted here: choose the downloaded .xgf, .zip or .bin file.',
+    portHint: 'The adapter is connected to the computer and to the unit. The port opens at 115200 8N1.',
+    back: '← Back',
+    next: 'Next →',
+    again: 'Flash another',
     target_g106: 'G106',
     target_g90main: 'G90 body (MainUnit)',
     target_g90disp: 'G90 head (DispUnit)',
@@ -123,26 +152,23 @@ const STR = {
     groupNightly: 'Nightly builds',
     nightlyNote: 'Nightly build — may be unstable.',
     drop: '.xgf, .zip or .bin file',
-    port: '2. Port',
     choosePort: 'Select USB-UART port',
     closePort: 'Close port',
     noPort: 'No port selected.',
     portInfo: 'Port open: {dev}, 115200 8N1',
-    flashTitle: '3. Flash',
     flash: 'Flash',
     cancel: 'Cancel',
     howto_g106: `<ol>
-<li>Choose the firmware and the port.</li>
 <li>Press <b>Flash</b> and switch the radio on holding the volume knob.</li>
 <li>After <code>Complete!</code> switch the radio off and on.</li>
 </ol>`,
     howto_g90main: `<ol>
-<li>Choose the body firmware file and the port. The radio is switched off.</li>
+<li>The radio is switched off, the cable is on the body.</li>
 <li>Press <b>Flash</b>, then just switch the radio on: no buttons needed, the flasher interrupts the boot itself (you may switch on a minute later).</li>
 <li>After <code>Complete!</code> (the bootloader then prints <code>Reboot in…</code>) switch the radio off and on.</li>
 </ol>`,
     howto_g90disp: `<ol>
-<li>Choose the head firmware file and the port (cable on the head).</li>
+<li>The radio is switched off, the cable is on the head.</li>
 <li>Press <b>Flash</b> and switch the radio on holding the volume button.</li>
 <li>After <code>Complete!</code> the head starts the new firmware at once. Switch the radio off and on.</li>
 </ol>`,

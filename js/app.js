@@ -7,7 +7,8 @@ import { t, has, setLang, getLang, targetName } from './i18n.js';
 const $ = id => document.getElementById(id);
 const hex = (v, n = 8) => v.toString(16).toUpperCase().padStart(n, '0');
 
-let link = null, busy = false, abortReq = false;
+let link = null, busy = false, abortReq = false, portDev = '', flashed = false;
+let step = 1;                               // wizard: 1 target, 2 firmware, 3 port, 4 flash
 let src = 'rel', relFw = null, fileFw = null, fileRaw = null, releases = [];
 let target = localStorage.getItem('g106flash.target');
 if (!TARGETS[target]) target = 'g106';
@@ -48,26 +49,63 @@ const errText = e => {
 // ---- UI state ----
 function render() {
   const serial = 'serial' in navigator;
-  $('choose').disabled = busy || !!link || !serial;
-  $('close').disabled = busy || !link;
-  $('flash').disabled = busy || !fw() || !serial;
-  $('cancel').hidden = !busy;
-  for (const el of document.querySelectorAll('input[name=src], #target, #release, #file')) el.disabled = busy;
   document.body.dataset.target = target;
-  $('target').value = target;
+  for (let n = 1; n <= 4; n++) $('step' + n).hidden = step !== n;
+  for (const li of document.querySelectorAll('#steps li')) {
+    const n = +li.dataset.step;
+    li.classList.toggle('on', n === step);
+    li.classList.toggle('done', n < step);
+  }
+  $('steps').classList.toggle('locked', busy);
+  const f = fw();
+  $('crumb1').textContent = step > 1 ? targetName(target) : '';
+  $('crumb2').textContent = step > 2 && f ? (f.tag || f.zipName || f.name) : '';
+  $('crumb3').textContent = step > 3 && link ? portDev : '';
+
+  // 1
+  for (const b of document.querySelectorAll('.choice')) {
+    b.classList.toggle('on', b.dataset.target === target);
+    b.disabled = busy;
+  }
+  // 2
+  for (const el of document.querySelectorAll('input[name=src], #release, #file')) el.disabled = busy;
   $('srctabs').hidden = target !== 'g106';
-  $('howto').innerHTML = t('howto_' + target);
   $('src-rel').hidden = curSrc() !== 'rel';
   const cur = releases[+$('release').value.split(':')[0]];
   if (cur) $('relnotes').textContent = t(cur.nightly ? 'commit' : 'releaseNotes');
   $('src-file').hidden = curSrc() !== 'file';
   showAnalysis();
+  // 3
+  $('choose').disabled = busy || !!link || !serial;
+  $('close').disabled = busy || !link;
+  // 4
+  $('howto').innerHTML = t('howto_' + target);
+  $('flash').disabled = busy || !f || !serial;
+  $('flash').hidden = flashed && !busy;
+  $('cancel').hidden = !busy;
+  $('again').hidden = busy || !flashed;
+  // navigation
+  $('back').hidden = step === 1;
+  $('back').disabled = busy;
+  $('next').hidden = step === 1 || step === 4;
+  $('next').disabled = busy || (step === 2 && !f) || (step === 3 && !link);
+}
+
+function go(n) {
+  if (busy || n < 1 || n > 4) return;
+  if (n > 2 && !fw()) n = 2;                // never past the firmware step without a usable file
+  step = n;
+  flashed = false;
+  status('');
+  progress(0, null);
+  render();
 }
 
 function showAnalysis() {
   const a = $('analysis'), f = fw();
   const err = curSrc() === 'rel' ? relErr : fileErr;
   a.hidden = !f && !err;
+  if (a.hidden) a.innerHTML = '';
   if (err) {
     a.className = 'bad';
     a.innerHTML = '';
@@ -154,7 +192,8 @@ async function pickRelease() {
     if ($('release').value === `${ri}:${fi}`) relFw = got;
   } catch (e) {
     relErr = e;
-    status(t('badFile', { why: errText(e) }), 'err');
+    status('');
+    log(t('badFile', { why: errText(e) }));
   }
   render();
 }
@@ -175,7 +214,7 @@ async function loadFile(file) {
       f.zipMany = xs.length > 1;
       data = await zipRead(data, xs[0]);
     }
-    fileRaw = { f, data };                  // kept: the check depends on the target and is redone when it changes
+    fileRaw = { f, data };
     $('fileinfo').textContent = file.name;
     await checkFile();
     if (fileFw) {
@@ -185,7 +224,7 @@ async function loadFile(file) {
   } catch (e) {
     fileErr = e;
     $('fileinfo').textContent = file.name;
-    status(t('badFile', { why: errText(e) }), 'err');
+    log(t('badFile', { why: errText(e) }));
   }
   $('drop').classList.add('has');
   render();
@@ -205,7 +244,7 @@ async function checkFile() {
   } catch (e) {
     if (tg !== target) return;
     fileErr = e;
-    status(t('badFile', { why: errText(e) }), 'err');
+    log(t('badFile', { why: errText(e) }));
   }
 }
 
@@ -213,9 +252,13 @@ async function setTarget(id) {
   if (busy || !TARGETS[id] || id === target) return;
   target = id;
   localStorage.setItem('g106flash.target', id);
+  // a file picked for another device is dropped, not carried over
+  fileRaw = fileFw = fileErr = null;
+  $('file').value = '';
+  $('fileinfo').dataset.i18n = 'drop';
+  $('fileinfo').textContent = t('drop');
+  $('drop').classList.remove('has');
   status('');
-  render();
-  await checkFile();
   render();
 }
 
@@ -236,11 +279,12 @@ async function openPort() {
   }
   link = l;
   const { usbVendorId: v, usbProductId: p } = port.getInfo();
-  const dev = v != null ? `USB ${hex(v, 4)}:${hex(p, 4)}` : 'serial';
+  const dev = portDev = v != null ? `USB ${hex(v, 4)}:${hex(p, 4)}` : 'serial';
   $('portinfo').removeAttribute('data-i18n');
   $('portinfo').textContent = t('portInfo', { dev });
   log(t('portInfo', { dev }));
-  render();
+  if (step === 3) go(4);
+  else render();
 }
 
 async function closePort() {
@@ -278,6 +322,7 @@ async function doFlash() {
       aborted: () => abortReq,
     }, { poke: TARGETS[target].poke });
     status(t(ok ? 'done_' + target : 'doneNoComplete'), ok ? 'ok' : 'err');
+    flashed = ok;
   } catch (e) {
     console.error(e);
     progress(0, null);
@@ -305,7 +350,11 @@ if (!('serial' in navigator)) {
 }
 
 for (const r of document.querySelectorAll('input[name=src]')) r.onchange = () => setSource(r.value);
-$('target').onchange = e => setTarget(e.target.value);
+for (const b of document.querySelectorAll('.choice')) b.onclick = async () => { await setTarget(b.dataset.target); go(2); };
+for (const li of document.querySelectorAll('#steps li')) li.onclick = () => { if (+li.dataset.step < step) go(+li.dataset.step); };
+$('back').onclick = () => go(step - 1);
+$('next').onclick = () => go(step + 1);
+$('again').onclick = () => go(1);
 $('release').onchange = pickRelease;
 $('file').onchange = e => loadFile(e.target.files[0]);
 const drop = $('drop');

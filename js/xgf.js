@@ -98,17 +98,20 @@ export async function analyze(data) {
   }
   const sha = await sha256(xgf);
   let kind = 'other', label = '', built = '';
-  const at = find(plain, 'G106 open');
+  // g106-open marks itself with "G106 open" (up to v0.2.1) or the VER screen format "G106 OPEN %s"
   if (STOCK[sha]) {
     kind = 'stock';
     label = STOCK[sha];
-  } else if (at >= 0) {
+  } else if (find(plain, 'G106 open') >= 0 || find(plain, 'G106 OPEN %s') >= 0) {
     kind = 'open';
     label = 'G106 open';
-    // __DATE__ / __TIME__ follow the "G106 open" string in .rodata
-    const tail = new TextDecoder('latin1').decode(plain.subarray(at, at + 64));
-    const m = tail.match(/([A-Z][a-z]{2} [ \d]\d \d{4})\0+(\d\d:\d\d:\d\d)/);
-    if (m) built = `${m[1].replace(/ +/g, ' ')} ${m[2]}`;
+    // __DATE__ / __TIME__ strings in .rodata, in either order (the compiler decides)
+    const txt = new TextDecoder('latin1').decode(plain);
+    const D = '([A-Z][a-z]{2} [ \\d]\\d \\d{4})', T = '(\\d\\d:\\d\\d:\\d\\d)';
+    let m = txt.match(new RegExp(D + '\\0+' + T));
+    let date = m && m[1], time = m && m[2];
+    if (!m && (m = txt.match(new RegExp(T + '\\0+' + D)))) { time = m[1]; date = m[2]; }
+    if (m) built = `${date.replace(/ +/g, ' ')} ${time}`;
   }
   return { xgf, plain, sha, vec, kind, label, built, wasRaw };
 }

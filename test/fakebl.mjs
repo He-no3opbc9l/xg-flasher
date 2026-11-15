@@ -22,8 +22,9 @@ export function fakeBootloader({ menuAfter = 400, nakEvery = 7, garbage = true, 
       if (state === 'menu') {
         if (rx.includes(0x31)) {
           state = 'erase';
-          emit('1\r\nErasing...\r\n');
-          setTimeout(() => { state = 'xm'; emit('Wait FW file\r\nC'); cTimer = setInterval(() => emit('C'), 300); }, eraseMs);
+          emit('1\r\nErasing..0%');
+          for (let pc = 25; pc <= 100; pc += 25) setTimeout(() => emit(`\rErasing..${pc}%`), eraseMs * pc / 100);
+          setTimeout(() => { state = 'xm'; emit('\r\nWait FW file\r\nC'); cTimer = setInterval(() => emit('C'), 300); }, eraseMs + 20);
         }
         rx = [];
         return;

@@ -123,7 +123,16 @@ async function reply(link, ms) {
  * ui: { text(str) bootloader output, state(name), progress(done, total), aborted() -> bool }
  * States: wait (radio not in the menu yet), erasing, sending, finishing.
  * Returns true if the bootloader printed "Complete", false if it stayed silent after EOT.
+ *
+ * The start is a strict sequence, so that text of a running application (a flash dumper may
+ * print "Wait FW file..." and "C" itself) never starts XMODEM:
+ *   menu ("update fw" / "exit in") -> '1' sent -> "Erasing..100%" -> "Wait FW file" followed by 'C'.
+ * 4 s without any byte and the buffered text is forgotten (the unit was switched off or reset).
  */
+const MENU_RE = /update fw|exit in/;
+const ERASING_RE = /erasing\.+\s*(\d+)\s*%/g;
+const SILENCE_MS = 4000;
+
 export async function flash(link, xgf, ui, waitMs = 300000) {
   const total = Math.ceil(xgf.length / 1024);
   const latin1 = new TextDecoder('latin1');
@@ -132,35 +141,55 @@ export async function flash(link, xgf, ui, waitMs = 300000) {
   link.drain();
   ui.state('wait');
   await link.write([0x31]);             // menu already on screen: starts the update at once
-  let sentAt = performance.now(), buf = '', erasing = false;
-  const end = performance.now() + waitMs;
+  let sentAt = performance.now(), lastRx = sentAt, buf = '';
+  let stage = 'erase', erasing = false; // menu -> erase (after '1') -> xmodem (erased, waiting for 'C')
+  const end = sentAt + waitMs;
   for (;;) {
     abort();
     link.check();
-    if (performance.now() > end) throw new Error('timeoutMenu');
+    const now = performance.now();
+    if (now > end) throw new Error('timeoutMenu');
     await link.wait(200);
     const d = link.drain();
     if (d.length) {
       const s = latin1.decode(d);
       ui.text(s);
       buf = (buf + s).slice(-512);
+      lastRx = performance.now();
+    } else if (performance.now() - lastRx > SILENCE_MS && (buf || erasing || stage !== 'menu')) {
+      buf = '';
+      stage = 'menu';
+      erasing = false;
     }
-    const low = buf.toLowerCase();
-    // Checked on every pass, not only on new data: the menu may show up < 1 s after the last '1'
+    let low = buf.toLowerCase();
+    // Checked on every pass, not only on new data: the menu may show up < 1 s after the last '1'.
     // The menu may already have scrolled away: the bootloader then only prints "Exit in N(s)" every second
-    if ((low.includes('update fw') || low.includes('exit in')) && performance.now() - sentAt > 1000 && !low.includes('erasing')) {
+    if (!erasing && MENU_RE.test(low) && performance.now() - sentAt > 1000) {
       await sleep(300);                 // menu just appeared (power-on with the volume knob held)
       await link.write([0x31]);
       sentAt = performance.now();
       buf = '';
+      stage = 'erase';
       continue;
     }
-    if (low.includes('erasing') && !erasing) {
-      erasing = true;
-      ui.state('erasing');
+    if (stage === 'erase') {
+      let m, last = null;
+      ERASING_RE.lastIndex = 0;
+      while ((m = ERASING_RE.exec(low))) last = m;
+      if (last && !erasing) {
+        erasing = true;
+        ui.state('erasing');
+      }
+      if (last && +last[1] >= 100) {    // only a finished erase counts, not the word "erasing" in some stream
+        buf = buf.slice(last.index + last[0].length);
+        low = buf.toLowerCase();
+        stage = 'xmodem';
+      }
     }
-    const w = low.lastIndexOf('wait fw file');
-    if (w >= 0 && buf.slice(w + 12).includes('C')) break;   // receiver asks for XMODEM-CRC
+    if (stage === 'xmodem') {
+      const w = low.lastIndexOf('wait fw file');
+      if (w >= 0 && buf.slice(w + 12).includes('C')) break;   // receiver asks for XMODEM-CRC
+    }
   }
 
   ui.state('sending');

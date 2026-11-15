@@ -205,6 +205,8 @@ const STR = {
   },
 };
 
+export const STRINGS = STR;                    // for the RU/EN sync test
+
 let lang = localStorage.getItem('g106flash.lang') || (navigator.language.startsWith('ru') ? 'ru' : 'en');
 
 export function t(key, p = {}) {

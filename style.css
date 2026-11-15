@@ -66,3 +66,8 @@ ol { margin: 0; padding-left: 20px; }
 ol li { margin: 4px 0; }
 #lang { display: flex; gap: 6px; }
 #analysis p { overflow-wrap: anywhere; }
+
+.tabs { flex-wrap: wrap; align-items: center; }
+body[data-target=g106] .only-g90, body[data-target=g106] .only-main, body[data-target=g106] .only-disp,
+body[data-target=g90main] .only-g106, body[data-target=g90main] .only-disp,
+body[data-target=g90disp] .only-g106, body[data-target=g90disp] .only-main { display: none; }

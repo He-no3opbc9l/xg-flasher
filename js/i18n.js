@@ -1,10 +1,14 @@
 // UI strings. Elements carry data-i18n="key" (text) or data-i18n-html="key" (markup); code uses t(key, params).
 const STR = {
   ru: {
-    subtitle: 'G106: прошивка через загрузчик по USB-UART',
+    subtitle: 'Xiegu G106 / G90: прошивка через загрузчик по USB-UART',
     noSerial: 'Нет Web Serial. Нужен Chrome, Edge или Opera на компьютере.',
     insecure: 'Web Serial работает только на https:// или http://localhost.',
     fwTitle: '1. Прошивка',
+    target: 'Что прошиваем',
+    target_g106: 'G106',
+    target_g90main: 'G90 тело (MainUnit)',
+    target_g90disp: 'G90 голова (DispUnit)',
     srcReleases: 'g106-open',
     srcFile: 'Свой файл',
     loadingReleases: 'Загрузка списка релизов…',
@@ -25,42 +29,63 @@ const STR = {
     flashTitle: '3. Прошить',
     flash: 'Прошить',
     cancel: 'Отмена',
-    howto: `<ol>
+    howto_g106: `<ol>
 <li>Выберите прошивку и порт.</li>
 <li>Нажмите <b>Прошить</b> и включите трансивер, удерживая ручку громкости.</li>
 <li>После <code>Complete!</code> выключите и включите трансивер.</li>
+</ol>`,
+    howto_g90main: `<ol>
+<li>Выберите файл прошивки тела и порт. Трансивер выключен.</li>
+<li>Нажмите <b>Прошить</b> и затем просто включите трансивер: кнопки не нужны, программа сама прерывает загрузку (можно включить и через минуту).</li>
+<li>После <code>Complete!</code> (загрузчик напишет <code>Reboot in…</code>) выключите и включите трансивер.</li>
+</ol>`,
+    howto_g90disp: `<ol>
+<li>Выберите файл прошивки головы и порт (кабель — на голове).</li>
+<li>Нажмите <b>Прошить</b> и включите трансивер, удерживая кнопку громкости.</li>
+<li>После <code>Complete!</code> голова сразу запускает новую прошивку. Выключите и включите трансивер.</li>
 </ol>`,
     bootOut: 'Вывод загрузчика',
     log: 'Журнал',
     notesTitle: 'Примечания',
     notes: `<ul>
-<li>Пишется только приложение с <code>0x08020000</code>, загрузчик не трогается. Настройки сохраняются.</li>
+<li class="only-g106">Пишется только приложение с <code>0x08020000</code>, загрузчик не трогается. Настройки сохраняются.</li>
+<li class="only-g90">Пишется только приложение с <code>0x08004000</code> (первые 16 КБ — загрузчик, он не перезаписывается). Тело и голова — разные МК с разными файлами; прошивайте по одному блоку.</li>
 <li>Заводская прошивка: выберите её .xgf или архив .zip.</li>
+<li>После обновления загрузчик заново включает защиту чтения (RDP уровня 1, в выводе <code>Apply readout protection</code>) — так и должно быть.</li>
+<li class="only-main">Тело: у загрузчика нет кнопочного жеста. После включения он пишет <code>Hit a key to abort booting… 5</code> (5 с), и любой принятый байт открывает меню; программа шлёт байт каждые 150 мс с момента нажатия «Прошить». Пока меню не появилось, штатная программа может печатать свои сообщения (например, <code>G90 … Running</code>) — это не ошибка.</li>
+<li class="only-disp">Голова: без кнопки громкости загрузчик пишет <code>Normal boot…</code> и запускает программу. Кабель USB-UART — тот же разъём и выводы, что и у тела: переставляйте его между блоками, по одному.</li>
+<li class="only-disp">На части старых голов (серийный номер X04) вход в загрузчик может отличаться от описанного.</li>
 </ul>`,
     // dynamic
     fileLoaded: '{name}: {size} байт, SHA-256 {sha}',
     downloading: 'Загрузка {name}…',
     kind_open: 'g106-open',
     kind_stock: 'Заводская прошивка {label}',
-    kind_other: 'Неизвестная прошивка G106 (таблица векторов корректна)',
+    kind_other: 'Неизвестная прошивка {name} (таблица векторов корректна)',
     built: 'собрана {date}',
     rawEncrypted: 'Сырой образ — зашифрован в .xgf здесь же.',
     fromZip: 'Из архива: {name}',
     zipMany: 'В архиве несколько .xgf, взят {name}.',
     err_empty: 'файл пустой',
-    err_tooBig: 'файл больше области приложения (896 КБ)',
-    err_notXgf: 'это не прошивка G106: после расшифровки нет корректной таблицы векторов (повреждён или чужой файл)',
+    err_tooBig: 'файл больше области приложения {name} ({kb} КБ)',
+    err_notXgf: 'это не прошивка для «{name}»: после расшифровки нет подходящей таблицы векторов (повреждён или чужой файл)',
     err_noXgfInZip: 'в архиве нет файлов .xgf',
     err_sha: 'контрольная сумма не совпала — файл повреждён при загрузке',
     badFile: 'Файл не подходит: {why}',
-    st_wait: 'Ожидание загрузчика: включите трансивер, удерживая ручку громкости…',
+    st_wait_g106: 'Ожидание загрузчика: включите трансивер, удерживая ручку громкости…',
+    st_wait_g90main: 'Ожидание загрузчика: включите трансивер сейчас (без кнопок), программа шлёт байты, чтобы прервать загрузку…',
+    st_wait_g90disp: 'Ожидание меню загрузчика: включите трансивер, удерживая кнопку громкости…',
+    st_normalBoot: 'Голова загрузилась обычным образом: выключите и включите трансивер, удерживая кнопку громкости, пока не появится меню…',
     st_erasing: 'Загрузчик стирает область приложения…',
     st_sending: 'Отправка прошивки…',
     st_finishing: 'Завершение…',
-    done: 'Готово! Выключите трансивер и включите обычным образом.',
+    done_g106: 'Готово! Выключите трансивер и включите обычным образом.',
+    done_g90main: 'Готово! Выключите трансивер и включите обычным образом.',
+    done_g90disp: 'Готово! Голова уже запустила новую прошивку; выключите трансивер и включите обычным образом.',
     doneNoComplete: 'Передача прошла, но загрузчик не написал «Complete!». Посмотрите на экран трансивера; при сомнениях прошейте ещё раз.',
     aborted: 'Отменено. Прошивка не завершена — запустите её заново (меню загрузчика доступно всегда).',
-    err_timeoutMenu: 'меню загрузчика не появилось за 5 минут, ничего не отправлено',
+    err_timeoutMenu: 'меню загрузчика не появилось за 5 минут, прошивка не отправлялась',
+    err_wrongTarget: 'прошивка проверена для другого устройства, чем выбрано',
     err_canceled: 'загрузчик отменил передачу',
     err_noEotAck: 'загрузчик не подтвердил конец передачи',
     err_block: 'блок {n} не принят после 10 попыток',
@@ -69,10 +94,14 @@ const STR = {
     error: 'Ошибка: {msg}',
   },
   en: {
-    subtitle: 'G106: flashing via the bootloader over USB-UART',
+    subtitle: 'Xiegu G106 / G90: flashing via the bootloader over USB-UART',
     noSerial: 'No Web Serial. Use Chrome, Edge or Opera on a computer.',
     insecure: 'Web Serial only works on https:// or http://localhost.',
     fwTitle: '1. Firmware',
+    target: 'Target',
+    target_g106: 'G106',
+    target_g90main: 'G90 body (MainUnit)',
+    target_g90disp: 'G90 head (DispUnit)',
     srcReleases: 'g106-open',
     srcFile: 'Own file',
     loadingReleases: 'Loading the release list…',
@@ -93,41 +122,62 @@ const STR = {
     flashTitle: '3. Flash',
     flash: 'Flash',
     cancel: 'Cancel',
-    howto: `<ol>
+    howto_g106: `<ol>
 <li>Choose the firmware and the port.</li>
 <li>Press <b>Flash</b> and switch the radio on holding the volume knob.</li>
 <li>After <code>Complete!</code> switch the radio off and on.</li>
+</ol>`,
+    howto_g90main: `<ol>
+<li>Choose the body firmware file and the port. The radio is switched off.</li>
+<li>Press <b>Flash</b>, then just switch the radio on: no buttons needed, the flasher interrupts the boot itself (you may switch on a minute later).</li>
+<li>After <code>Complete!</code> (the bootloader then prints <code>Reboot in…</code>) switch the radio off and on.</li>
+</ol>`,
+    howto_g90disp: `<ol>
+<li>Choose the head firmware file and the port (cable on the head).</li>
+<li>Press <b>Flash</b> and switch the radio on holding the volume button.</li>
+<li>After <code>Complete!</code> the head starts the new firmware at once. Switch the radio off and on.</li>
 </ol>`,
     bootOut: 'Bootloader output',
     log: 'Log',
     notesTitle: 'Notes',
     notes: `<ul>
-<li>Only the application from <code>0x08020000</code> is written, the bootloader is kept. Settings are kept.</li>
+<li class="only-g106">Only the application from <code>0x08020000</code> is written, the bootloader is kept. Settings are kept.</li>
+<li class="only-g90">Only the application from <code>0x08004000</code> is written (the first 16 KB are the bootloader, it is never overwritten). Body and head are different MCUs with different files; flash one unit at a time.</li>
 <li>Stock firmware: choose its .xgf or .zip archive.</li>
+<li>After an update the bootloader re-applies readout protection (RDP level 1, <code>Apply readout protection</code> in its output) — that is normal.</li>
+<li class="only-main">Body: the bootloader has no button gesture. After power-up it prints <code>Hit a key to abort booting… 5</code> (5 s) and any received byte opens the menu; the flasher sends a byte every 150 ms from the moment you press Flash. Until the menu appears the stock app may print its own status text (e.g. <code>G90 … Running</code>) — not an error.</li>
+<li class="only-disp">Head: without the volume button the bootloader prints <code>Normal boot…</code> and starts the app. The USB-UART cable uses the same connector pins as on the body: move it between the units, one at a time.</li>
+<li class="only-disp">Some older heads (serial number X04) may enter the bootloader differently from what is described here.</li>
 </ul>`,
     fileLoaded: '{name}: {size} bytes, SHA-256 {sha}',
     downloading: 'Downloading {name}…',
     kind_open: 'g106-open',
     kind_stock: 'Stock firmware {label}',
-    kind_other: 'Unknown G106 firmware (vector table is valid)',
+    kind_other: 'Unknown {name} firmware (vector table is valid)',
     built: 'built {date}',
     rawEncrypted: 'Raw image — encrypted to .xgf right here.',
     fromZip: 'From the archive: {name}',
     zipMany: 'Several .xgf in the archive, using {name}.',
     err_empty: 'the file is empty',
-    err_tooBig: 'the file is larger than the application area (896 KB)',
-    err_notXgf: 'not G106 firmware: no valid vector table after decryption (damaged or foreign file)',
+    err_tooBig: 'the file is larger than the {name} application area ({kb} KB)',
+    err_notXgf: 'not firmware for "{name}": no matching vector table after decryption (damaged or foreign file)',
     err_noXgfInZip: 'no .xgf files in the archive',
     err_sha: 'checksum mismatch — the download is damaged',
     badFile: 'Unusable file: {why}',
-    st_wait: 'Waiting for the bootloader menu: switch the radio on holding the volume knob…',
+    st_wait_g106: 'Waiting for the bootloader menu: switch the radio on holding the volume knob…',
+    st_wait_g90main: 'Waiting for the bootloader: switch the radio on now (no buttons), the flasher is sending bytes to interrupt the boot…',
+    st_wait_g90disp: 'Waiting for the bootloader menu: switch the radio on holding the volume button…',
+    st_normalBoot: 'The head booted normally: switch the radio off and on again holding the volume button until the menu appears…',
     st_erasing: 'The bootloader is erasing the application area…',
     st_sending: 'Sending the firmware…',
     st_finishing: 'Finishing…',
-    done: 'Done! Switch the radio off and on normally.',
+    done_g106: 'Done! Switch the radio off and on normally.',
+    done_g90main: 'Done! Switch the radio off and on normally.',
+    done_g90disp: 'Done! The head has already started the new firmware; switch the radio off and on normally.',
     doneNoComplete: 'Transfer finished but the bootloader did not print "Complete!". Look at the radio\'s screen; if in doubt, flash again.',
     aborted: 'Cancelled. Flashing is incomplete — start it again (the bootloader menu is always available).',
-    err_timeoutMenu: 'no bootloader menu within 5 minutes, nothing was sent',
+    err_timeoutMenu: 'no bootloader menu within 5 minutes, no firmware was sent',
+    err_wrongTarget: 'the firmware was checked for a different target than the selected one',
     err_canceled: 'the bootloader cancelled the transfer',
     err_noEotAck: 'the bootloader did not acknowledge the end of transfer',
     err_block: 'block {n} not accepted after 10 attempts',
@@ -145,6 +195,7 @@ export function t(key, p = {}) {
 }
 
 export const has = key => key in STR.en;
+export const targetName = id => t('target_' + id);
 export const getLang = () => lang;
 
 export function setLang(l) {

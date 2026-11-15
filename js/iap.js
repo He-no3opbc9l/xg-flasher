@@ -121,7 +121,11 @@ async function reply(link, ms) {
 
 /*
  * ui: { text(str) bootloader output, state(name), progress(done, total), aborted() -> bool }
- * States: wait (radio not in the menu yet), erasing, sending, finishing.
+ * States: wait (radio not in the menu yet), normalBoot (the unit printed "Normal boot", i.e. the
+ * volume button was not held), erasing, sending, finishing.
+ * opts.poke: the bootloader has no button gesture and opens its menu on ANY byte received within
+ * a few seconds after power-up (G90 MainUnit: "Hit a key to abort booting... 5"). Then a '1' is
+ * sent every 150 ms from the start until the menu text shows up.
  * Returns true if the bootloader printed "Complete", false if it stayed silent after EOT.
  *
  * The start is a strict sequence, so that text of a running application (a flash dumper may
@@ -132,8 +136,9 @@ async function reply(link, ms) {
 const MENU_RE = /update fw|exit in/;
 const ERASING_RE = /erasing\.+\s*(\d+)\s*%/g;
 const SILENCE_MS = 4000;
+const POKE_MS = 150;
 
-export async function flash(link, xgf, ui, waitMs = 300000) {
+export async function flash(link, xgf, ui, { waitMs = 300000, poke = false } = {}) {
   const total = Math.ceil(xgf.length / 1024);
   const latin1 = new TextDecoder('latin1');
   const abort = () => { if (ui.aborted()) throw new Aborted(); };
@@ -142,33 +147,51 @@ export async function flash(link, xgf, ui, waitMs = 300000) {
   ui.state('wait');
   await link.write([0x31]);             // menu already on screen: starts the update at once
   let sentAt = performance.now(), lastRx = sentAt, buf = '';
-  let stage = 'erase', erasing = false; // menu -> erase (after '1') -> xmodem (erased, waiting for 'C')
+  let stage = poke ? 'menu' : 'erase';  // menu -> erase (after '1') -> xmodem (erased, waiting for 'C')
+  let erasing = false, lastPoke = sentAt;
   const end = sentAt + waitMs;
+
+  // New bytes -> log + buffer. Returns the new text.
+  const take = () => {
+    const d = link.drain();
+    if (!d.length) return '';
+    const s = latin1.decode(d);
+    ui.text(s);
+    buf = (buf + s).slice(-512);
+    lastRx = performance.now();
+    return s;
+  };
+
   for (;;) {
     abort();
     link.check();
-    const now = performance.now();
-    if (now > end) throw new Error('timeoutMenu');
-    await link.wait(200);
-    const d = link.drain();
-    if (d.length) {
-      const s = latin1.decode(d);
-      ui.text(s);
-      buf = (buf + s).slice(-512);
-      lastRx = performance.now();
-    } else if (performance.now() - lastRx > SILENCE_MS && (buf || erasing || stage !== 'menu')) {
+    if (performance.now() > end) throw new Error('timeoutMenu');
+    await link.wait(poke ? 50 : 200);
+    if (!take() && performance.now() - lastRx > SILENCE_MS && (buf || erasing || stage !== 'menu')) {
       buf = '';
       stage = 'menu';
       erasing = false;
     }
     let low = buf.toLowerCase();
+    if (!poke && !erasing && low.includes('normal boot')) {   // G90 head: volume button was not held
+      ui.state('normalBoot');
+      buf = '';
+      continue;
+    }
     // Checked on every pass, not only on new data: the menu may show up < 1 s after the last '1'.
     // The menu may already have scrolled away: the bootloader then only prints "Exit in N(s)" every second
     if (!erasing && MENU_RE.test(low) && performance.now() - sentAt > 1000) {
       await sleep(300);                 // menu just appeared (power-on with the volume knob held)
-      await link.write([0x31]);
-      sentAt = performance.now();
-      buf = '';
+      // a poked '1' may have started the update meanwhile: do not type into the erase
+      take();
+      if (/erasing\.+\s*\d/i.test(buf)) {
+        erasing = true;
+        ui.state('erasing');
+      } else {
+        await link.write([0x31]);
+        sentAt = performance.now();
+        buf = '';
+      }
       stage = 'erase';
       continue;
     }
@@ -189,6 +212,9 @@ export async function flash(link, xgf, ui, waitMs = 300000) {
     if (stage === 'xmodem') {
       const w = low.lastIndexOf('wait fw file');
       if (w >= 0 && buf.slice(w + 12).includes('C')) break;   // receiver asks for XMODEM-CRC
+    } else if (poke && !erasing && performance.now() - lastPoke >= POKE_MS && (stage === 'menu' || performance.now() - sentAt > 3000)) {
+      lastPoke = performance.now();     // the MCU may be off still: the byte is just lost
+      await link.write([0x31]);
     }
   }
 

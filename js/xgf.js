@@ -1,13 +1,15 @@
 // What a chosen file is and the exact bytes to send. .xgf = the raw application image (base
-// 0x08020000) encrypted with AES-256-ECB, no header, no checksum. The bootloader checks nothing
-// but the vector table, so the image is decrypted here and checked the same way first.
+// 0x08020000 on the G106, 0x08004000 on the G90 body and head) encrypted with AES-256-ECB, no
+// header, no checksum. The bootloader checks nothing but the vector table, so the image is
+// decrypted here and checked the same way first, against the selected target.
 import { ecbDecrypt, ecbEncrypt } from './aes.js';
+import { TARGETS } from './targets.js';
 
 // Same key as tools/aes_key.hex
 const KEY = Uint8Array.from('435158494547552d584945594920202059414e4855414e204d4f554c49414e5a'.match(/../g), h => parseInt(h, 16));
 
-export const APP_BASE = 0x08020000;
-export const APP_MAX = 0x100000 - 0x20000;            // 1 MB flash minus the 128 KB bootloader
+export const APP_BASE = TARGETS.g106.base;
+export const APP_MAX = TARGETS.g106.end - TARGETS.g106.base;   // 1 MB flash minus the 128 KB bootloader
 
 const STOCK = {                                       // sha256 of known official .xgf files
   '95bd0b0adea0027cd75855aa280ad97ee8abd17620786a5e6d2c23f8dc01d113': 'V1.4b01',
@@ -15,15 +17,21 @@ const STOCK = {                                       // sha256 of known officia
 
 const u32 = (d, o) => (d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) >>> 0;
 
-// The bootloader's own test (0x0800164c): (SP & 0xFFFF0000) == 0x20000000, (Reset & 0xFFF80000) ==
-// 0x08000000. Stricter here: Reset is a Thumb address inside this image.
-function vectors(d) {
+// G106: the bootloader's own test (0x0800164c): (SP & 0xFFFF0000) == 0x20000000, (Reset & 0xFFF80000) ==
+// 0x08000000. Stricter here: Reset and HardFault are Thumb addresses inside this image.
+// G90: SP inside the MCU's SRAM, Reset a Thumb address inside the application area.
+function vectors(d, cfg) {
   if (d.length < 64) return null;
   const sp = u32(d, 0), reset = u32(d, 4), hard = u32(d, 12);
-  const end = APP_BASE + d.length;
-  const inImage = a => (a & 1) && a >= APP_BASE && a < end;
-  if ((sp & 0xffff0000) !== 0x20000000 || (reset & 0xfff80000) !== 0x08000000) return null;
-  if (!inImage(reset) || !inImage(hard)) return null;
+  if (cfg.sram == null) {
+    const end = cfg.base + d.length;
+    const inImage = a => (a & 1) && a >= cfg.base && a < end;
+    if ((sp & 0xffff0000) !== 0x20000000 || (reset & 0xfff80000) !== 0x08000000) return null;
+    if (!inImage(reset) || !inImage(hard)) return null;
+  } else {
+    if (sp < 0x20000000 || sp > cfg.sram) return null;
+    if (!(reset & 1) || reset < cfg.base || reset >= cfg.end) return null;
+  }
   return { sp, reset };
 }
 
@@ -77,12 +85,14 @@ export async function sha256(d) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// -> { xgf, plain, sha, vec, kind: 'open'|'stock'|'other', label, built, wasRaw } or throws Error(code)
-export async function analyze(data) {
-  if (!data.length) throw new Error('empty');
-  if (data.length > APP_MAX + 16) throw new Error('tooBig');
+// -> { xgf, plain, sha, vec, kind: 'open'|'stock'|'other', label, built, wasRaw, target } or throws Error(code)
+export async function analyze(data, target = 'g106') {
+  const cfg = TARGETS[target];
+  const bad = code => Object.assign(new Error(code), { target, kb: (cfg.end - cfg.base) / 1024 });
+  if (!data.length) throw bad('empty');
+  if (data.length > cfg.end - cfg.base + 16) throw bad('tooBig');
   let xgf, plain, wasRaw = false;
-  let vec = vectors(data);
+  let vec = vectors(data, cfg);
   if (vec) {                                          // unencrypted image (.bin): encrypt it here
     wasRaw = true;
     plain = data;
@@ -90,16 +100,18 @@ export async function analyze(data) {
     padded.set(data);
     xgf = ecbEncrypt(padded, KEY);
   } else {
-    if (data.length % 16) throw new Error('notXgf');
+    if (data.length % 16) throw bad('notXgf');
     plain = ecbDecrypt(data, KEY);
-    vec = vectors(plain);
-    if (!vec) throw new Error('notXgf');
+    vec = vectors(plain, cfg);
+    if (!vec) throw bad('notXgf');
     xgf = data;
   }
   const sha = await sha256(xgf);
   let kind = 'other', label = '', built = '';
   // g106-open marks itself with "G106 open" (up to v0.2.1) or the VER screen format "G106 OPEN %s"
-  if (STOCK[sha]) {
+  if (target !== 'g106') {
+    // G90: no stock hashes known and no open firmware yet
+  } else if (STOCK[sha]) {
     kind = 'stock';
     label = STOCK[sha];
   } else if (find(plain, 'G106 open') >= 0 || find(plain, 'G106 OPEN %s') >= 0) {
@@ -113,5 +125,5 @@ export async function analyze(data) {
     if (!m && (m = txt.match(new RegExp(T + '\\0+' + D)))) { time = m[1]; date = m[2]; }
     if (m) built = `${date.replace(/ +/g, ' ')} ${time}`;
   }
-  return { xgf, plain, sha, vec, kind, label, built, wasRaw };
+  return { xgf, plain, sha, vec, kind, label, built, wasRaw, target };
 }

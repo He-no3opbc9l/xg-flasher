@@ -1,15 +1,20 @@
 import { analyze, sha256 } from './xgf.js';
 import { isZip, zipEntries, zipRead } from './zip.js';
 import { Link, flash, Aborted } from './iap.js';
-import { t, has, setLang, getLang } from './i18n.js';
+import { TARGETS } from './targets.js';
+import { t, has, setLang, getLang, targetName } from './i18n.js';
 
 const $ = id => document.getElementById(id);
 const hex = (v, n = 8) => v.toString(16).toUpperCase().padStart(n, '0');
 
 let link = null, busy = false, abortReq = false;
-let src = 'rel', relFw = null, fileFw = null, releases = [];
-const cache = new Map();                    // release file path -> analysed firmware
-const fw = () => (src === 'rel' ? relFw : fileFw);
+let src = 'rel', relFw = null, fileFw = null, fileRaw = null, releases = [];
+let target = localStorage.getItem('g106flash.target');
+if (!TARGETS[target]) target = 'g106';
+const cache = new Map();                    // release file path -> analysed firmware (releases are G106 only)
+// The release list exists for the G106 only; the G90 units take a file.
+const curSrc = () => (target === 'g106' ? src : 'file');
+const fw = () => (curSrc() === 'rel' ? relFw : fileFw);
 
 // ---- log / status / progress ----
 function log(msg) {
@@ -37,7 +42,7 @@ const errText = e => {
   const m = String(e?.message ?? e);
   const blk = m.match(/^block (\d+)/);
   if (blk) return t('err_block', { n: blk[1] });
-  return has('err_' + m) ? t('err_' + m) : m;
+  return has('err_' + m) ? t('err_' + m, { name: e.target ? targetName(e.target) : '', kb: e.kb }) : m;
 };
 
 // ---- UI state ----
@@ -47,17 +52,21 @@ function render() {
   $('close').disabled = busy || !link;
   $('flash').disabled = busy || !fw() || !serial;
   $('cancel').hidden = !busy;
-  for (const el of document.querySelectorAll('input[name=src], #release, #file')) el.disabled = busy;
-  $('src-rel').hidden = src !== 'rel';
+  for (const el of document.querySelectorAll('input[name=src], input[name=target], #release, #file')) el.disabled = busy;
+  document.body.dataset.target = target;
+  for (const r of document.querySelectorAll('input[name=target]')) r.checked = r.value === target;
+  $('srctabs').hidden = target !== 'g106';
+  $('howto').innerHTML = t('howto_' + target);
+  $('src-rel').hidden = curSrc() !== 'rel';
   const cur = releases[+$('release').value.split(':')[0]];
   if (cur) $('relnotes').textContent = t(cur.nightly ? 'commit' : 'releaseNotes');
-  $('src-file').hidden = src !== 'file';
+  $('src-file').hidden = curSrc() !== 'file';
   showAnalysis();
 }
 
 function showAnalysis() {
   const a = $('analysis'), f = fw();
-  const err = src === 'rel' ? relErr : fileErr;
+  const err = curSrc() === 'rel' ? relErr : fileErr;
   a.hidden = !f && !err;
   if (err) {
     a.className = 'bad';
@@ -69,7 +78,7 @@ function showAnalysis() {
   const i = f.info, lines = [];
   if (i.kind === 'open') lines.push([`${i.label}${f.tag ? ' ' + f.tag : ''}${i.built ? ' — ' + t('built', { date: i.built }) : ''}`]);
   else if (i.kind === 'stock') lines.push([t('kind_stock', { label: i.label })]);
-  else lines.push([t('kind_other')]);
+  else lines.push([t('kind_other', { name: targetName(i.target) })]);
   if (f.zipName) lines.push([t('fromZip', { name: f.zipName }), 'detail']);
   if (f.zipMany) lines.push([t('zipMany', { name: f.zipName }), 'detail']);
   if (i.wasRaw) lines.push([t('rawEncrypted'), 'detail']);
@@ -136,7 +145,7 @@ async function pickRelease() {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = new Uint8Array(await resp.arrayBuffer());
       if (f.sha256 && await sha256(data) !== f.sha256) throw new Error('sha');
-      got = { name: f.name, tag: r.nightly ? 'nightly ' + r.tag : r.tag, nightly: !!r.nightly, info: await analyze(data) };
+      got = { name: f.name, tag: r.nightly ? 'nightly ' + r.tag : r.tag, nightly: !!r.nightly, info: await analyze(data, 'g106') };
       cache.set(f.path, got);
       status('');
       log(t('fileLoaded', { name: f.name, size: data.length, sha: got.info.sha }));
@@ -153,6 +162,7 @@ async function loadFile(file) {
   if (!file) return;
   fileFw = null;
   fileErr = null;
+  fileRaw = null;
   try {
     let data = new Uint8Array(await file.arrayBuffer());
     const f = { name: file.name };
@@ -164,17 +174,47 @@ async function loadFile(file) {
       f.zipMany = xs.length > 1;
       data = await zipRead(data, xs[0]);
     }
-    f.info = await analyze(data);
-    fileFw = f;
-    status('');
-    $('fileinfo').textContent = t('fileLoaded', { name: file.name, size: file.size, sha: f.info.sha.slice(0, 16) });
-    log(t('fileLoaded', { name: f.zipName || file.name, size: data.length, sha: f.info.sha }));
+    fileRaw = { f, data };                  // kept: the check depends on the target and is redone when it changes
+    $('fileinfo').textContent = file.name;
+    await checkFile();
+    if (fileFw) {
+      $('fileinfo').textContent = t('fileLoaded', { name: file.name, size: file.size, sha: fileFw.info.sha.slice(0, 16) });
+      log(t('fileLoaded', { name: f.zipName || file.name, size: data.length, sha: fileFw.info.sha }));
+    }
   } catch (e) {
     fileErr = e;
     $('fileinfo').textContent = file.name;
     status(t('badFile', { why: errText(e) }), 'err');
   }
   $('drop').classList.add('has');
+  render();
+}
+
+// Checks the loaded file against the selected target.
+async function checkFile() {
+  fileFw = null;
+  fileErr = null;
+  if (!fileRaw) return;
+  const { f, data } = fileRaw, tg = target;
+  try {
+    const info = await analyze(data, tg);
+    if (tg !== target) return;              // target changed meanwhile: that change re-checks
+    fileFw = { ...f, info };
+    status('');
+  } catch (e) {
+    if (tg !== target) return;
+    fileErr = e;
+    status(t('badFile', { why: errText(e) }), 'err');
+  }
+}
+
+async function setTarget(id) {
+  if (busy || !TARGETS[id] || id === target) return;
+  target = id;
+  localStorage.setItem('g106flash.target', id);
+  status('');
+  render();
+  await checkFile();
   render();
 }
 
@@ -215,6 +255,7 @@ async function closePort() {
 async function doFlash() {
   const f = fw();
   if (!f || busy) return;
+  if (f.info.target !== target) { status(t('error', { msg: t('err_wrongTarget') }), 'err'); return; }
   if (!link || link.closed) {
     if (link) await closePort();
     try { await openPort(); } catch (e) {
@@ -227,15 +268,15 @@ async function doFlash() {
   render();
   $('boot').textContent = '';
   progress(0, null);
-  log(`${f.tag || f.zipName || f.name}: ${f.info.xgf.length} B, SHA-256 ${f.info.sha}`);
+  log(`${targetName(target)}: ${f.tag || f.zipName || f.name}, ${f.info.xgf.length} B, SHA-256 ${f.info.sha}`);
   try {
     const ok = await flash(link, f.info.xgf, {
       text: bootText,
-      state: s => { status(t('st_' + s)); if (s === 'sending') progress(0, 1); },
+      state: s => { status(t(s === 'wait' ? 'st_wait_' + target : 'st_' + s)); if (s === 'sending') progress(0, 1); },
       progress,
       aborted: () => abortReq,
-    });
-    status(t(ok ? 'done' : 'doneNoComplete'), ok ? 'ok' : 'err');
+    }, { poke: TARGETS[target].poke });
+    status(t(ok ? 'done_' + target : 'doneNoComplete'), ok ? 'ok' : 'err');
   } catch (e) {
     console.error(e);
     progress(0, null);
@@ -263,6 +304,7 @@ if (!('serial' in navigator)) {
 }
 
 for (const r of document.querySelectorAll('input[name=src]')) r.onchange = () => setSource(r.value);
+for (const r of document.querySelectorAll('input[name=target]')) r.onchange = () => setTarget(r.value);
 $('release').onchange = pickRelease;
 $('file').onchange = e => loadFile(e.target.files[0]);
 const drop = $('drop');

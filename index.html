@@ -21,7 +21,13 @@
 <main>
   <section class="card">
     <h2 data-i18n="fwTitle"></h2>
-    <div class="tabs">
+    <div class="tabs" id="targets" role="radiogroup" aria-labelledby="targetlabel">
+      <span id="targetlabel" class="muted" data-i18n="target"></span>
+      <label><input type="radio" name="target" value="g106" checked> <span data-i18n="target_g106"></span></label>
+      <label><input type="radio" name="target" value="g90main"> <span data-i18n="target_g90main"></span></label>
+      <label><input type="radio" name="target" value="g90disp"> <span data-i18n="target_g90disp"></span></label>
+    </div>
+    <div class="tabs" id="srctabs">
       <label><input type="radio" name="src" value="rel" checked> <span data-i18n="srcReleases"></span></label>
       <label><input type="radio" name="src" value="file"> <span data-i18n="srcFile"></span></label>
     </div>
@@ -50,7 +56,7 @@
     <p id="portinfo" class="muted" data-i18n="noPort"></p>
 
     <h2 class="gap" data-i18n="flashTitle"></h2>
-    <div data-i18n-html="howto"></div>
+    <div id="howto"></div>
     <div class="row">
       <button id="flash" class="primary big" data-i18n="flash" disabled></button>
       <button id="cancel" data-i18n="cancel" hidden></button>

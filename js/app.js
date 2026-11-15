@@ -42,7 +42,7 @@ const errText = e => {
   const m = String(e?.message ?? e);
   const blk = m.match(/^block (\d+)/);
   if (blk) return t('err_block', { n: blk[1] });
-  return has('err_' + m) ? t('err_' + m, { name: e.target ? targetName(e.target) : '', kb: e.kb }) : m;
+  return has('err_' + m) ? t('err_' + m, { name: e.target ? targetName(e.target) : '', kb: e.kb, like: (e.like || []).map(targetName).join(', ') }) : m;
 };
 
 // ---- UI state ----
@@ -83,7 +83,8 @@ function showAnalysis() {
   if (f.zipMany) lines.push([t('zipMany', { name: f.zipName }), 'detail']);
   if (i.wasRaw) lines.push([t('rawEncrypted'), 'detail']);
   if (f.nightly) lines.push([t('nightlyNote')]);
-  a.className = i.kind === 'other' || f.nightly ? 'warn' : 'ok';
+  for (const w of i.warn) lines.push([t('warn_' + w.key, { name: targetName(i.target), like: targetName(w.like) })]);
+  a.className = i.kind === 'other' || f.nightly || i.warn.length ? 'warn' : 'ok';
   a.innerHTML = '';
   for (const [text, cls] of lines) a.append(Object.assign(document.createElement('p'), { textContent: text, className: cls || '' }));
 }

@@ -3,7 +3,7 @@
 // header, no checksum. The bootloader checks nothing but the vector table, so the image is
 // decrypted here and checked the same way first, against the selected target.
 import { ecbDecrypt, ecbEncrypt } from './aes.js';
-import { TARGETS } from './targets.js';
+import { TARGETS, TARGET_IDS, OTHER_UNIT } from './targets.js';
 
 // Same key as tools/aes_key.hex
 const KEY = Uint8Array.from('435158494547552d584945594920202059414e4855414e204d4f554c49414e5a'.match(/../g), h => parseInt(h, 16));
@@ -85,10 +85,17 @@ export async function sha256(d) {
   return [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-// -> { xgf, plain, sha, vec, kind: 'open'|'stock'|'other', label, built, wasRaw, target } or throws Error(code)
+// -> { xgf, plain, sha, vec, kind: 'open'|'stock'|'other', label, built, wasRaw, target, warn: [{key, like}] }
+// or throws Error(code) with .target (the selected one) and .like (ids of the targets the file fits instead).
 export async function analyze(data, target = 'g106') {
   const cfg = TARGETS[target];
-  const bad = code => Object.assign(new Error(code), { target, kb: (cfg.end - cfg.base) / 1024 });
+  const bad = (code, like = []) => Object.assign(new Error(code), { target, kb: (cfg.end - cfg.base) / 1024, like });
+  // other targets whose vector checks the file passes; an official image of a G90 unit names just that unit
+  const fits = d => {
+    const ids = TARGET_IDS.filter(id => id !== target && vectors(d, TARGETS[id]));
+    const stock = ids.filter(id => TARGETS[id].stockSize === Math.ceil(d.length / 16) * 16 && TARGETS[id].stockSp === vectors(d, TARGETS[id]).sp);
+    return stock.length ? stock : ids;
+  };
   if (!data.length) throw bad('empty');
   if (data.length > cfg.end - cfg.base + 16) throw bad('tooBig');
   let xgf, plain, wasRaw = false;
@@ -100,30 +107,53 @@ export async function analyze(data, target = 'g106') {
     padded.set(data);
     xgf = ecbEncrypt(padded, KEY);
   } else {
-    if (data.length % 16) throw bad('notXgf');
+    if (data.length % 16) {
+      const like = fits(data);
+      throw bad(like.length ? 'looksLike' : 'notXgf', like);
+    }
     plain = ecbDecrypt(data, KEY);
     vec = vectors(plain, cfg);
-    if (!vec) throw bad('notXgf');
+    if (!vec) {                                       // not for this target: say what it fits, if anything
+      const like = [...new Set([...fits(data), ...fits(plain)])];
+      throw bad(like.length ? 'looksLike' : 'notXgf', like);
+    }
     xgf = data;
   }
   const sha = await sha256(xgf);
   let kind = 'other', label = '', built = '';
+  const warn = [];
   // g106-open marks itself with "G106 open" (up to v0.2.1) or the VER screen format "G106 OPEN %s"
-  if (target !== 'g106') {
-    // G90: no stock hashes known and no open firmware yet
-  } else if (STOCK[sha]) {
-    kind = 'stock';
-    label = STOCK[sha];
-  } else if (find(plain, 'G106 open') >= 0 || find(plain, 'G106 OPEN %s') >= 0) {
-    kind = 'open';
-    label = 'G106 open';
-    // __DATE__ / __TIME__ strings in .rodata, in either order (the compiler decides)
-    const txt = new TextDecoder('latin1').decode(plain);
-    const D = '([A-Z][a-z]{2} [ \\d]\\d \\d{4})', T = '(\\d\\d:\\d\\d:\\d\\d)';
-    let m = txt.match(new RegExp(D + '\\0+' + T));
-    let date = m && m[1], time = m && m[2];
-    if (!m && (m = txt.match(new RegExp(T + '\\0+' + D)))) { time = m[1]; date = m[2]; }
-    if (m) built = `${date.replace(/ +/g, ' ')} ${time}`;
+  const openG106 = find(plain, 'G106 open') >= 0 || find(plain, 'G106 OPEN %s') >= 0;
+  if (target === 'g106') {
+    if (STOCK[sha]) {
+      kind = 'stock';
+      label = STOCK[sha];
+    } else if (openG106) {
+      kind = 'open';
+      label = 'G106 open';
+      // __DATE__ / __TIME__ strings in .rodata, in either order (the compiler decides)
+      const txt = new TextDecoder('latin1').decode(plain);
+      const D = '([A-Z][a-z]{2} [ \\d]\\d \\d{4})', T = '(\\d\\d:\\d\\d:\\d\\d)';
+      let m = txt.match(new RegExp(D + '\\0+' + T));
+      let date = m && m[1], time = m && m[2];
+      if (!m && (m = txt.match(new RegExp(T + '\\0+' + D)))) { time = m[1]; date = m[2]; }
+      if (m) built = `${date.replace(/ +/g, ' ')} ${time}`;
+    }
+  } else {
+    // G90: never G106 firmware, never the other unit's official image. Anything else that passes the
+    // vector checks is accepted; it only gets a warning if its stack pointer is the other unit's.
+    const other = TARGETS[OTHER_UNIT[target]];
+    if (STOCK[sha] || openG106) throw bad('looksLike', ['g106']);
+    if (xgf.length === other.stockSize && vec.sp === other.stockSp) throw bad('wrongUnit', [other.id]);
+    if (xgf.length === cfg.stockSize && vec.sp === cfg.stockSp) {
+      kind = 'stock';
+      label = 'V1.81';
+    } else if (vec.sp === other.stockSp) {
+      warn.push({ key: 'looksOther', like: other.id });
+    }
+    // an image linked for the G106 has every exception handler above 0x08020000
+    const handlers = Array.from({ length: 15 }, (_, i) => u32(plain, 4 + 4 * i)).filter(a => (a & 1) && a >= cfg.base && a < cfg.end);
+    if (handlers.length && handlers.every(a => a >= TARGETS.g106.base)) warn.push({ key: 'looksOther', like: 'g106' });
   }
-  return { xgf, plain, sha, vec, kind, label, built, wasRaw, target };
+  return { xgf, plain, sha, vec, kind, label, built, wasRaw, target, warn };
 }

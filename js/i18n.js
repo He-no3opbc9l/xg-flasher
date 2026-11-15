@@ -44,6 +44,12 @@ const STR = {
 <li>Нажмите <b>Прошить</b> и включите трансивер, удерживая кнопку громкости.</li>
 <li>После <code>Complete!</code> голова сразу запускает новую прошивку. Выключите и включите трансивер.</li>
 </ol>`,
+    g90warn: `<b>G90: обновление прошивки стирает память каналов.</b>
+<ul>
+<li>Версии прошивки головы и тела должны совпадать.</li>
+<li>Прошивайте один блок за раз, затем выключите и включите трансивер.</li>
+<li>Блок с неверным или повреждённым приложением можно восстановить через загрузчик: он не перезаписывается.</li>
+</ul>`,
     bootOut: 'Вывод загрузчика',
     log: 'Журнал',
     notesTitle: 'Примечания',
@@ -63,12 +69,15 @@ const STR = {
     kind_stock: 'Заводская прошивка {label}',
     kind_other: 'Неизвестная прошивка {name} (таблица векторов корректна)',
     built: 'собрана {date}',
+    warn_looksOther: 'Внимание: образ похож на прошивку для {like}, а выбрано «{name}». Убедитесь, что файл именно для этого блока.',
     rawEncrypted: 'Сырой образ — зашифрован в .xgf здесь же.',
     fromZip: 'Из архива: {name}',
     zipMany: 'В архиве несколько .xgf, взят {name}.',
     err_empty: 'файл пустой',
     err_tooBig: 'файл больше области приложения {name} ({kb} КБ)',
     err_notXgf: 'это не прошивка для «{name}»: после расшифровки нет подходящей таблицы векторов (повреждён или чужой файл)',
+    err_looksLike: 'файл не для «{name}»: он похож на прошивку для {like}. Выберите нужное устройство вверху',
+    err_wrongUnit: 'это заводская прошивка другого блока ({like}); для «{name}» нужен другой файл',
     err_noXgfInZip: 'в архиве нет файлов .xgf',
     err_sha: 'контрольная сумма не совпала — файл повреждён при загрузке',
     badFile: 'Файл не подходит: {why}',
@@ -137,6 +146,12 @@ const STR = {
 <li>Press <b>Flash</b> and switch the radio on holding the volume button.</li>
 <li>After <code>Complete!</code> the head starts the new firmware at once. Switch the radio off and on.</li>
 </ol>`,
+    g90warn: `<b>G90: a firmware update clears the channel memories.</b>
+<ul>
+<li>Head and body firmware versions must match.</li>
+<li>Flash one unit at a time, then switch the radio off and on.</li>
+<li>A unit left with a wrong or bad app can still be recovered through the bootloader: it is never overwritten.</li>
+</ul>`,
     bootOut: 'Bootloader output',
     log: 'Log',
     notesTitle: 'Notes',
@@ -155,12 +170,15 @@ const STR = {
     kind_stock: 'Stock firmware {label}',
     kind_other: 'Unknown {name} firmware (vector table is valid)',
     built: 'built {date}',
+    warn_looksOther: 'Warning: the image looks like firmware for {like}, but "{name}" is selected. Make sure the file is for this unit.',
     rawEncrypted: 'Raw image — encrypted to .xgf right here.',
     fromZip: 'From the archive: {name}',
     zipMany: 'Several .xgf in the archive, using {name}.',
     err_empty: 'the file is empty',
     err_tooBig: 'the file is larger than the {name} application area ({kb} KB)',
     err_notXgf: 'not firmware for "{name}": no matching vector table after decryption (damaged or foreign file)',
+    err_looksLike: 'the file is not for "{name}": it looks like firmware for {like}. Pick the right target at the top',
+    err_wrongUnit: 'this is the official firmware of the other unit ({like}); "{name}" needs a different file',
     err_noXgfInZip: 'no .xgf files in the archive',
     err_sha: 'checksum mismatch — the download is damaged',
     badFile: 'Unusable file: {why}',

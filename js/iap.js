@@ -7,6 +7,9 @@ const STX = 0x02, EOT = 0x04, ACK = 0x06, NAK = 0x15, CAN = 0x18;
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// Non-fatal Web Serial read errors (the port stays usable)
+const LINE_ERRORS = new Set(['BreakError', 'FramingError', 'ParityError', 'BufferOverrunError']);
+
 export class Aborted extends Error { constructor() { super('aborted'); } }
 
 // Serial port with a background reader and a byte queue.
@@ -26,12 +29,24 @@ export class Link {
     this.loop = this.readLoop();
   }
 
+  // Line errors are not fatal: when the radio is switched off its TX drops to 0 V, the adapter
+  // sees a break / framing error and the browser errors the readable stream. The port itself stays
+  // open and port.readable gives a fresh stream, so reading just goes on. Anything else = port gone.
   async readLoop() {
     try {
       for (;;) {
-        const { value, done } = await this.reader.read();
-        if (done) break;
-        for (const b of value) this.q.push(b);
+        let r;
+        try {
+          r = await this.reader.read();
+        } catch (e) {
+          if (this.closing || !LINE_ERRORS.has(e?.name) || !this.port.readable) throw e;
+          try { this.reader.releaseLock(); } catch { /* */ }
+          this.reader = this.port.readable.getReader();
+          this.lineErrors = (this.lineErrors || 0) + 1;
+          continue;
+        }
+        if (r.done) break;
+        for (const b of r.value) this.q.push(b);
         this.wake();
       }
     } catch (e) {
@@ -80,6 +95,7 @@ export class Link {
   }
 
   async close() {
+    this.closing = true;
     try { await this.reader?.cancel(); } catch { /* already gone */ }
     await this.loop?.catch(() => {});
     try { this.reader?.releaseLock(); } catch { /* */ }
@@ -122,7 +138,8 @@ async function reply(link, ms) {
 /*
  * ui: { text(str) bootloader output, state(name), progress(done, total), aborted() -> bool }
  * States: wait (radio not in the menu yet), normalBoot (the unit printed "Normal boot", i.e. the
- * volume button was not held), erasing, sending, finishing.
+ * volume button was not held), radioOn (poke only: the G90 MainUnit app is running, it sends a '1'
+ * about every 200 ms; the radio has to be switched off and on), erasing, sending, finishing.
  * opts.poke: the bootloader has no button gesture and opens its menu on ANY byte received within
  * a few seconds after power-up (G90 MainUnit: "Hit a key to abort booting... 5"). Then a '1' is
  * sent every 150 ms from the start until the menu text shows up.
@@ -137,6 +154,8 @@ const MENU_RE = /update fw|exit in/;
 const ERASING_RE = /erasing\.+\s*(\d+)\s*%/g;
 const SILENCE_MS = 4000;
 const POKE_MS = 150;
+const ONES_RE = /^[1\x01\r\n]+$/;    // nothing but the running MainUnit app's '1's
+const ONES_MIN = 5;                   // ~1 s of them
 
 export async function flash(link, xgf, ui, { waitMs = 300000, poke = false } = {}) {
   const total = Math.ceil(xgf.length / 1024);
@@ -149,6 +168,12 @@ export async function flash(link, xgf, ui, { waitMs = 300000, poke = false } = {
   let sentAt = performance.now(), lastRx = sentAt, buf = '';
   let stage = poke ? 'menu' : 'erase';  // menu -> erase (after '1') -> xmodem (erased, waiting for 'C')
   let erasing = false, lastPoke = sentAt;
+  let ones = 0, radioOn = false;        // poke: the stock app's '1' every ~200 ms = the radio was left on
+  const onState = on => {
+    if (on === radioOn) return;
+    radioOn = on;
+    ui.state(on ? 'radioOn' : 'wait');
+  };
   const end = sentAt + waitMs;
 
   // New bytes -> log + buffer. Returns the new text.
@@ -159,6 +184,12 @@ export async function flash(link, xgf, ui, { waitMs = 300000, poke = false } = {
     ui.text(s);
     buf = (buf + s).slice(-512);
     lastRx = performance.now();
+    if (poke && !erasing && stage === 'menu') {
+      if (ONES_RE.test(s)) ones += s.replace(/[\r\n]/g, '').length;
+      else ones = 0;
+      if (ones >= ONES_MIN) onState(true);
+      else if (!ones) onState(false);   // other text: the bootloader is talking now
+    }
     return s;
   };
 
@@ -171,6 +202,8 @@ export async function flash(link, xgf, ui, { waitMs = 300000, poke = false } = {
       buf = '';
       stage = 'menu';
       erasing = false;
+      ones = 0;
+      onState(false);                   // went silent: switched off
     }
     let low = buf.toLowerCase();
     if (!poke && !erasing && low.includes('normal boot')) {   // G90 head: volume button was not held

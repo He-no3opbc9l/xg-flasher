@@ -173,6 +173,17 @@ texts.length = 0;
 await run('G90 body: app running first, power cycle later',
   { kind: 'g90main', powerOns: [{ at: 0, hitMs: 0 }, { at: 2500, off: true }, { at: 3500 }], nakEvery: 0 }, img90.main, rec, { poke: true });
 ok(texts.join('').includes('G90 V1.81 Running') && texts.join('').includes('Execute user code.'), 'G90 body: stock app text was on the line and ignored');
+// radio left on: the running app sends '1' every 200 ms -> radioOn, then off and on -> flashed
+states.length = 0;
+await run('G90 body: left on (app sends 1s), power cycle later',
+  { kind: 'g90main', ones: true, powerOns: [{ at: 0, hitMs: 0 }, { at: 3000, off: true }, { at: 7500 }], nakEvery: 0 }, img90.main, rec, { poke: true });
+{
+  const on = states.indexOf('radioOn'), w = states.indexOf('wait', on), er = states.indexOf('erasing');
+  ok(on > 0 && w > on && er > w, 'G90 body: radioOn reported while the app ran, cleared when switched off: ' + states.join(','));
+}
+states.length = 0;
+await run('G90 body: switched on 3 s after Flash (no radioOn)', { kind: 'g90main', menuAfter: 3000, ones: true }, img90.main, rec, { poke: true });
+ok(!states.includes('radioOn'), 'G90 body: the bootloader text alone never reports radioOn');
 {
   const fb = fakeBootloader({ kind: 'g90main', menuAfter: 2000 });
   const link = new Link(fb.port);

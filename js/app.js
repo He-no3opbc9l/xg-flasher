@@ -77,6 +77,7 @@ function render() {
   showAnalysis();
   // 3
   $('choose').disabled = busy || !!link || !serial;
+  $('chooseAll').disabled = busy || !!link || !serial;
   $('close').disabled = busy || !link;
   // 4
   $('howto').innerHTML = t('howto_' + target);
@@ -96,9 +97,11 @@ function go(n) {
   if (n > 2 && !fw()) n = 2;                // never past the firmware step without a usable file
   step = n;
   flashed = false;
+  $('bootbox').hidden = true;
   status('');
   progress(0, null);
   render();
+  if (n === 3) autoPort();
 }
 
 function showAnalysis() {
@@ -269,8 +272,37 @@ function setSource(s) {
 }
 
 // ---- port ----
-async function openPort() {
-  const port = await navigator.serial.requestPort();      // throws if the chooser is cancelled
+// The stock programming cable: FTDI FT232R, USB 0403:6001. The chooser shows only it by default;
+// "All devices" drops the filter for a USB-UART of one's own.
+const CABLE = { usbVendorId: 0x0403, usbProductId: 0x6001 };
+const isCable = port => {
+  const { usbVendorId: v, usbProductId: p } = port.getInfo();
+  return v === CABLE.usbVendorId && p === CABLE.usbProductId;
+};
+
+async function openPort(all = false) {
+  // throws if the chooser is cancelled
+  const port = await navigator.serial.requestPort(all ? {} : { filters: [CABLE] });
+  await usePort(port);
+}
+
+// Opens the stock cable without the chooser if the browser already has permission for it
+// (picked once before, or just plugged in again). Quietly does nothing otherwise.
+let probing = false;
+async function autoPort() {
+  if (probing || link || busy || step !== 3 || !navigator.serial?.getPorts) return;
+  probing = true;
+  try {
+    const port = (await navigator.serial.getPorts()).find(isCable);
+    if (port && !link && !busy && step === 3) await usePort(port, true);
+  } catch (e) {
+    status(t('error', { msg: e.message }), 'err');
+  } finally {
+    probing = false;
+  }
+}
+
+async function usePort(port, auto = false) {
   const l = new Link(port);
   try {
     await l.open();
@@ -279,11 +311,12 @@ async function openPort() {
   }
   link = l;
   const { usbVendorId: v, usbProductId: p } = port.getInfo();
-  const dev = portDev = v != null ? `USB ${hex(v, 4)}:${hex(p, 4)}` : 'serial';
+  const usb = v != null ? `USB ${hex(v, 4)}:${hex(p, 4)}` : 'serial';
+  const dev = portDev = isCable(port) ? t('cable', { usb }) : usb;
   $('portinfo').removeAttribute('data-i18n');
-  $('portinfo').textContent = t('portInfo', { dev });
-  log(t('portInfo', { dev }));
-  if (step === 3) go(4);
+  $('portinfo').textContent = t(auto ? 'cableFound' : 'portInfo', { dev });
+  log(t(auto ? 'cableFound' : 'portInfo', { dev }));
+  if (step === 3 && !auto) go(4);
   else render();
 }
 
@@ -297,6 +330,11 @@ async function closePort() {
 }
 
 // ---- flash ----
+function showBoot() {
+  $('bootbox').hidden = false;
+  $('bootbox').open = true;
+}
+
 async function doFlash() {
   const f = fw();
   if (!f || busy) return;
@@ -312,23 +350,26 @@ async function doFlash() {
   abortReq = false;
   render();
   $('boot').textContent = '';
+  $('bootbox').hidden = true;               // the bootloader output is shown only after an error
   progress(0, null);
   log(`${targetName(target)}: ${f.tag || f.zipName || f.name}, ${f.info.xgf.length} B, SHA-256 ${f.info.sha}`);
   try {
     const ok = await flash(link, f.info.xgf, {
       text: bootText,
-      state: s => { status(t(s === 'wait' ? 'st_wait_' + target : 'st_' + s)); if (s === 'sending') progress(0, 1); },
+      state: s => { status(t(s === 'wait' ? 'st_wait_' + target : 'st_' + s), s === 'radioOn' ? 'err' : ''); if (s === 'sending') progress(0, 1); },
       progress,
       aborted: () => abortReq,
     }, { poke: TARGETS[target].poke });
     status(t(ok ? 'done_' + target : 'doneNoComplete'), ok ? 'ok' : 'err');
     flashed = ok;
+    if (!ok) showBoot();
   } catch (e) {
     console.error(e);
     progress(0, null);
     if (e instanceof Aborted) status(t('aborted'), 'err');
     else if (link?.closed) { status(t('error', { msg: t('portLost') }), 'err'); await closePort(); }
     else status(t('error', { msg: errText(e) }), 'err');
+    if (!(e instanceof Aborted)) showBoot();
   } finally {
     busy = false;
     render();
@@ -361,10 +402,13 @@ const drop = $('drop');
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (!busy) loadFile(e.dataTransfer.files[0]); };
-$('choose').onclick = () => openPort().catch(e => { if (e.name !== 'NotFoundError') status(t('error', { msg: e.message }), 'err'); });
+const choose = all => openPort(all).catch(e => { if (e.name !== 'NotFoundError') status(t('error', { msg: e.message }), 'err'); });
+$('choose').onclick = () => choose(false);
+$('chooseAll').onclick = () => choose(true);
 $('close').onclick = closePort;
 $('flash').onclick = doFlash;
 $('cancel').onclick = () => { abortReq = true; };
+navigator.serial?.addEventListener('connect', () => autoPort());
 navigator.serial?.addEventListener('disconnect', e => {
   if (link && e.target === link.port) { log(t('portLost')); if (!busy) closePort(); }
 });

@@ -67,6 +67,7 @@
       <p class="muted small" data-i18n="portHint"></p>
       <div class="row">
         <button id="choose" class="primary" data-i18n="choosePort"></button>
+        <button id="chooseAll" data-i18n="chooseAll"></button>
         <button id="close" data-i18n="closePort" disabled></button>
       </div>
       <p id="portinfo" class="muted" data-i18n="noPort"></p>
@@ -83,7 +84,7 @@
         <button id="again" data-i18n="again" hidden></button>
       </div>
       <progress id="progress" max="1" value="0" hidden></progress>
-      <details open>
+      <details id="bootbox" open hidden>
         <summary data-i18n="bootOut"></summary>
         <pre id="boot"></pre>
       </details>
@@ -96,10 +97,6 @@
     </div>
   </section>
 
-  <details class="card fold">
-    <summary data-i18n="notesTitle"></summary>
-    <div data-i18n-html="notes"></div>
-  </details>
   <details class="card fold">
     <summary data-i18n="log"></summary>
     <pre id="log"></pre>

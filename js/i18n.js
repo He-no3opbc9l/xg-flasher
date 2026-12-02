@@ -18,7 +18,7 @@ const STR = {
     srcReleasesDesc: 'Открытая прошивка из релизов',
     srcFileDesc: '.xgf, .zip или .bin, в том числе заводская',
     g90file: 'Заводские прошивки Xiegu здесь не раздаются: выберите скачанный файл .xgf, .zip или .bin.',
-    portHint: 'Адаптер подключён к компьютеру и к блоку. Порт откроется на 115200 8N1.',
+    portHint: 'Родной кабель подключён к компьютеру и к блоку. Если браузер его уже знает, порт откроется сам. Свой USB-UART: «Все устройства». Порт откроется на 115200 8N1.',
     back: '← Назад',
     next: 'Далее →',
     again: 'Прошить ещё',
@@ -37,7 +37,10 @@ const STR = {
     groupNightly: 'Ночные сборки',
     nightlyNote: 'Ночная сборка — может быть нестабильной.',
     drop: 'Файл .xgf, .zip или .bin',
-    choosePort: 'Выбрать порт USB-UART',
+    choosePort: 'Найти родной кабель',
+    chooseAll: 'Все устройства',
+    cable: 'родной кабель ({usb})',
+    cableFound: 'Найден и открыт {dev}, 115200 8N1',
     closePort: 'Закрыть порт',
     noPort: 'Порт не выбран.',
     portInfo: 'Порт открыт: {dev}, 115200 8N1',
@@ -48,9 +51,9 @@ const STR = {
 <li>После <code>Complete!</code> выключите и включите трансивер.</li>
 </ol>`,
     howto_g90main: `<ol>
-<li>Трансивер выключен, кабель — на теле.</li>
-<li>Нажмите <b>Прошить</b> и затем просто включите трансивер: кнопки не нужны, программа сама прерывает загрузку (можно включить и через минуту).</li>
-<li>После <code>Complete!</code> (загрузчик напишет <code>Reboot in…</code>) выключите и включите трансивер.</li>
+<li>Трансивер должен быть выключен.</li>
+<li>Нажмите <b>Прошить</b> и затем просто включите трансивер.</li>
+<li>После <code>Complete!</code> выключите и включите трансивер.</li>
 </ol>`,
     howto_g90disp: `<ol>
 <li>Трансивер выключен, кабель — на голове.</li>
@@ -65,16 +68,6 @@ const STR = {
 </ul>`,
     bootOut: 'Вывод загрузчика',
     log: 'Журнал',
-    notesTitle: 'Примечания',
-    notes: `<ul>
-<li class="only-g106">Пишется только приложение с <code>0x08020000</code>, загрузчик не трогается. Настройки сохраняются.</li>
-<li class="only-g90">Пишется только приложение с <code>0x08004000</code> (первые 16 КБ — загрузчик, он не перезаписывается). Тело и голова — разные МК с разными файлами; прошивайте по одному блоку.</li>
-<li>Заводская прошивка: выберите её .xgf или архив .zip.</li>
-<li>После обновления загрузчик заново включает защиту чтения (RDP уровня 1, в выводе <code>Apply readout protection</code>) — так и должно быть.</li>
-<li class="only-main">Тело: у загрузчика нет кнопочного жеста. После включения он пишет <code>Hit a key to abort booting… 5</code> (5 с), и любой принятый байт открывает меню; программа шлёт байт каждые 150 мс с момента нажатия «Прошить». Пока меню не появилось, штатная программа может печатать свои сообщения (например, <code>G90 … Running</code>) — это не ошибка.</li>
-<li class="only-disp">Голова: без кнопки громкости загрузчик пишет <code>Normal boot…</code> и запускает программу. Кабель USB-UART — тот же разъём и выводы, что и у тела: переставляйте его между блоками, по одному.</li>
-<li class="only-disp">На части старых голов (серийный номер X04) вход в загрузчик может отличаться от описанного.</li>
-</ul>`,
     // dynamic
     fileLoaded: '{name}: {size} байт, SHA-256 {sha}',
     downloading: 'Загрузка {name}…',
@@ -98,6 +91,7 @@ const STR = {
     st_wait_g90main: 'Ожидание загрузчика: включите трансивер сейчас (без кнопок), программа шлёт байты, чтобы прервать загрузку…',
     st_wait_g90disp: 'Ожидание меню загрузчика: включите трансивер, удерживая кнопку громкости…',
     st_normalBoot: 'Голова загрузилась обычным образом: выключите и включите трансивер, удерживая кнопку громкости, пока не появится меню…',
+    st_radioOn: 'Трансивер включён: работает его программа, она шлёт «1». Выключите трансивер, затем включите снова, прошивальщик ждёт…',
     st_erasing: 'Загрузчик стирает область приложения…',
     st_sending: 'Отправка прошивки…',
     st_finishing: 'Завершение…',
@@ -133,7 +127,7 @@ const STR = {
     srcReleasesDesc: 'Open firmware from the releases',
     srcFileDesc: '.xgf, .zip or .bin, stock included',
     g90file: 'Xiegu stock firmware is not hosted here: choose the downloaded .xgf, .zip or .bin file.',
-    portHint: 'The adapter is connected to the computer and to the unit. The port opens at 115200 8N1.',
+    portHint: 'The stock cable is connected to the computer and to the unit. If the browser already knows it, the port opens by itself. Own USB-UART: “All devices”. The port opens at 115200 8N1.',
     back: '← Back',
     next: 'Next →',
     again: 'Flash another',
@@ -152,7 +146,10 @@ const STR = {
     groupNightly: 'Nightly builds',
     nightlyNote: 'Nightly build — may be unstable.',
     drop: '.xgf, .zip or .bin file',
-    choosePort: 'Select USB-UART port',
+    choosePort: 'Find the stock cable',
+    chooseAll: 'All devices',
+    cable: 'stock cable ({usb})',
+    cableFound: 'Found and opened the {dev}, 115200 8N1',
     closePort: 'Close port',
     noPort: 'No port selected.',
     portInfo: 'Port open: {dev}, 115200 8N1',
@@ -163,9 +160,9 @@ const STR = {
 <li>After <code>Complete!</code> switch the radio off and on.</li>
 </ol>`,
     howto_g90main: `<ol>
-<li>The radio is switched off, the cable is on the body.</li>
-<li>Press <b>Flash</b>, then just switch the radio on: no buttons needed, the flasher interrupts the boot itself (you may switch on a minute later).</li>
-<li>After <code>Complete!</code> (the bootloader then prints <code>Reboot in…</code>) switch the radio off and on.</li>
+<li>The radio must be switched off.</li>
+<li>Press <b>Flash</b>, then just switch the radio on.</li>
+<li>After <code>Complete!</code> switch the radio off and on.</li>
 </ol>`,
     howto_g90disp: `<ol>
 <li>The radio is switched off, the cable is on the head.</li>
@@ -180,16 +177,6 @@ const STR = {
 </ul>`,
     bootOut: 'Bootloader output',
     log: 'Log',
-    notesTitle: 'Notes',
-    notes: `<ul>
-<li class="only-g106">Only the application from <code>0x08020000</code> is written, the bootloader is kept. Settings are kept.</li>
-<li class="only-g90">Only the application from <code>0x08004000</code> is written (the first 16 KB are the bootloader, it is never overwritten). Body and head are different MCUs with different files; flash one unit at a time.</li>
-<li>Stock firmware: choose its .xgf or .zip archive.</li>
-<li>After an update the bootloader re-applies readout protection (RDP level 1, <code>Apply readout protection</code> in its output) — that is normal.</li>
-<li class="only-main">Body: the bootloader has no button gesture. After power-up it prints <code>Hit a key to abort booting… 5</code> (5 s) and any received byte opens the menu; the flasher sends a byte every 150 ms from the moment you press Flash. Until the menu appears the stock app may print its own status text (e.g. <code>G90 … Running</code>) — not an error.</li>
-<li class="only-disp">Head: without the volume button the bootloader prints <code>Normal boot…</code> and starts the app. The USB-UART cable uses the same connector pins as on the body: move it between the units, one at a time.</li>
-<li class="only-disp">Some older heads (serial number X04) may enter the bootloader differently from what is described here.</li>
-</ul>`,
     fileLoaded: '{name}: {size} bytes, SHA-256 {sha}',
     downloading: 'Downloading {name}…',
     kind_open: 'g106-open',
@@ -212,6 +199,7 @@ const STR = {
     st_wait_g90main: 'Waiting for the bootloader: switch the radio on now (no buttons), the flasher is sending bytes to interrupt the boot…',
     st_wait_g90disp: 'Waiting for the bootloader menu: switch the radio on holding the volume button…',
     st_normalBoot: 'The head booted normally: switch the radio off and on again holding the volume button until the menu appears…',
+    st_radioOn: 'The radio is on: its firmware is running and sending “1”. Switch the radio off, then on again, the flasher is waiting…',
     st_erasing: 'The bootloader is erasing the application area…',
     st_sending: 'Sending the firmware…',
     st_finishing: 'Finishing…',

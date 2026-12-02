@@ -14,8 +14,9 @@ page.on('pageerror', e => console.log('PAGE ERROR', e.message));
 page.on('console', m => m.type() === 'error' && console.log('CONSOLE', m.text()));
 await page.evaluateOnNewDocument(`${fake}
   Object.defineProperty(navigator, 'serial', { value: {
-    requestPort: async () => (window.__bl = fakeBootloader({ menuAfter: 1500,
-      kind: { g90main: 'g90main', g90disp: 'g90disp' }[localStorage.getItem('g106flash.target')] || 'g106' })).port,
+    requestPort: async o => { window.__req = o; return (window.__bl = fakeBootloader({ menuAfter: 1500,
+      kind: { g90main: 'g90main', g90disp: 'g90disp' }[localStorage.getItem('g106flash.target')] || 'g106' })).port; },
+    getPorts: async () => window.__granted || [],      // ports the browser already has permission for
     addEventListener() {} } });`);
 await page.goto(url);
 const fails = [];
@@ -34,6 +35,7 @@ const view = () => page.evaluate(() => ({
   next: !document.getElementById('next').hidden && !document.getElementById('next').disabled,
   back: !document.getElementById('back').hidden && !document.getElementById('back').disabled,
   again: !!document.getElementById('again').offsetParent,
+  bootShown: !!document.getElementById('bootbox').offsetParent,
   status: document.getElementById('status').textContent, boot: document.getElementById('boot').textContent,
 }));
 const done = () => page.waitForFunction(() => /Done|Error|Готово|Ошибка/.test(document.getElementById('status').textContent), { timeout: 60000 });
@@ -131,6 +133,7 @@ expect(!v.back && (await page.$eval('#steps', e => e.classList.contains('locked'
 await done();
 v = await view();
 expect(/^Done/.test(v.status) && /Hit a key[\s\S]*Complete!/.test(v.boot) && /Reboot in/.test(v.boot), 'body flashed: ' + v.status);
+expect(!v.bootShown, 'bootloader output hidden after a good flash');
 
 // ---- G90 head ----
 await page.click('#again');
@@ -145,6 +148,42 @@ await page.click('#flash');
 await done();
 v = await view();
 expect(/^Done/.test(v.status) && /Complete!/.test(v.boot) && !/Reboot in/.test(v.boot), 'head flashed: ' + v.status);
+
+// ---- port chooser: the stock cable (FTDI 0403:6001) found by itself, the filter, "All devices" ----
+const portinfo = () => page.$eval('#portinfo', e => e.textContent);
+await page.evaluate(() => document.getElementById('close').click());
+await page.click('#again');
+await pick('g90disp');
+await upload(dispBin);
+await page.evaluate(() => {
+  const b = fakeBootloader({ kind: 'g90disp' });
+  b.port.getInfo = () => ({ usbVendorId: 0x0403, usbProductId: 0x6001 });
+  window.__granted = [b.port];
+});
+await page.click('#next');
+await pause(300);
+v = await view();
+expect(v.step === 3 && v.next && /^Found and opened the stock cable \(USB 0403:6001\)/.test(await portinfo()),
+  'known stock cable opened on step 3 without the chooser: ' + await portinfo());
+await page.click('#close');
+await page.evaluate(() => { window.__granted = []; });
+await page.click('#choose');
+await pause(300);
+const req = await page.evaluate(() => window.__req);
+expect(req?.filters?.length === 1 && req.filters[0].usbVendorId === 0x0403 && req.filters[0].usbProductId === 0x6001,
+  'Find the stock cable: chooser filtered to 0403:6001');
+expect((await view()).step === 4, 'a port from the chooser goes on to step 4');
+await page.click('#back');
+await page.click('#close');
+await page.click('#chooseAll');
+await pause(300);
+expect(!(await page.evaluate(() => window.__req?.filters)) && (await view()).step === 4, 'All devices: chooser without a filter');
+await page.click('#flash');
+await pause(500);
+await page.evaluate(() => window.__bl.unplug());
+await done();
+v = await view();
+expect(/port is gone/.test(v.status) && v.bootShown, 'adapter unplugged mid-flash: error, bootloader output shown: ' + v.status);
 
 await page.reload();
 v = await view();
